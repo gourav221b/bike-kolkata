@@ -11,7 +11,7 @@ import { facadeMaterial, glowTexture, groundMaterial, signAtlas, solidMaterial, 
 import { Tiles } from './render/tiles'
 import { HOURS, Sky } from './render/sky'
 import { Trees } from './render/trees'
-import { horizon, landmarks } from './render/landmarks'
+import { flyovers, horizon, landmarks } from './render/landmarks'
 import { RiderView } from './render/rider'
 import { Crowd } from './render/people'
 import { Mesher } from './render/mesher'
@@ -43,7 +43,7 @@ async function main() {
   bulb.onBeforeCompile = (s) => { s.uniforms.uNight = U.night; s.uniforms.uTime = U.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSize; uniform float uNight,uTime; varying float vB;').replace('gl_PointSize = size;', 'gl_PointSize=aSize*(.25+uNight); vB=mix(.06,1.,uNight)*(aSize<1.?.75+.25*sin(uTime*2.+position.x*3.+position.y*9.):1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vB;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vB*1.6;') }
   // The sign sheet needs the longest street names, which Tiles works out from the map.
   const signs = solidMaterial(null, { side: THREE.FrontSide }), tiles = new Tiles(city, ground, wall, signs, pool, bulb); signs.map = signAtlas(tiles.plates)
-  const marks = landmarks(city, signs); scene.add(marks, horizon(city, plain), tiles.group)
+  const marks = landmarks(city, signs); scene.add(marks, flyovers(city, plain), horizon(city, plain), tiles.group)
   let n = 0; const total = Object.keys(city.tiles).length; for (const _ of tiles.build()) { void _; if (++n % 24 === 0) { say(0.34 + 0.46 * (n / total)); await breathe() } }
   const trees = new Trees(city, plain, touch ? 600 : 1100); scene.add(trees.group); say(0.86); await breathe()
 

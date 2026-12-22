@@ -6,7 +6,7 @@
   "description": "Ride a bicycle through central Kolkata, in the browser.",
   "scripts": {
     "dev": "vite",
-    "map:fetch": "node scripts/fetch-osm.mjs",
+    "map:import": "python3 -I scripts/import-streets.py",
     "map:build": "node scripts/build-map.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

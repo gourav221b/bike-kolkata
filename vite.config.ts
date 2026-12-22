@@ -6,9 +6,9 @@ const site = (process.env.SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL
 const pages: Plugin = {
   name: 'pages',
   transformIndexHtml(html, { path }) {
-    const osm = readFileSync('public/data/city.json', 'utf8').slice(0, 40).includes('"osm"')
-    const credit = osm ? 'Streets, buildings, parks and water are © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License. Building heights are partly estimated.' : 'Streets were laid out by hand and are approximate. Building outlines are generated.'
-    return html.replace('</head>', site ? `  <link rel="canonical" href="${site}${path.replace('index.html', '')}">\n</head>` : '</head>').replaceAll('%SITE_URL%', site).replace('%MAP_CREDIT%', credit)
+    const credit = 'Streets, flyovers, footpaths and tram tracks are © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License, from a Humanitarian OpenStreetMap Team export of September 2025. Buildings are generated along those streets and do not match real ones. The river bank and park edges are traced by hand.'
+    const assets = readFileSync('credits/assets.html', 'utf8')
+    return html.replace('</head>', site ? `  <link rel="canonical" href="${site}${path.replace('index.html', '')}">\n</head>` : '</head>').replaceAll('%SITE_URL%', site).replace('%MAP_CREDIT%', credit).replace('%ASSETS%</p>', '</p>' + assets)
   },
 }
 export default defineConfig({ plugins: [pages], build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 900, rollupOptions: { input: { main: 'index.html', credits: 'credits/index.html' } } } })

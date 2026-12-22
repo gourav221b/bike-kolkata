@@ -6,9 +6,8 @@ export interface Honk { x: number; z: number; big: boolean }
 
 /** Which way a signal lets through: two groups of approaches take turns. */
 export function signal(c: City, node: number, edge: Edge, time: number): 'go' | 'slow' | 'stop' | 'none' {
-  const ls = c.links[node]; if (ls.length < 3 || ls.filter((i) => c.edges[i].w > 10).length < 2) return 'none'
-  const ang = (e: Edge) => { const p = c.at(e, e.a === node ? 6 : Math.max(0, e.len - 6)); return Math.atan2(p.dz, p.dx) }, big = c.edges[ls.reduce((a, b) => c.edges[b].w > c.edges[a].w ? b : a)]
-  const g = Math.abs(Math.sin(ang(edge) - ang(big))) > 0.7 ? 1 : 0, t = (time + node * 7.3) % 26, on = g ? t >= 13 : t < 13, left = g ? 26 - t : 13 - t
+  const id = c.signalOf[node]; if (id < 0 || edge.len < 34) return 'none'
+  const g = Math.abs(Math.sin(c.bearing(edge, node) - c.signals[id].ref)) > 0.7 ? 1 : 0, t = (time + id * 7.3) % 30, on = g ? t >= 15 : t < 15, left = g ? 30 - t : 15 - t
   return on ? (left < 2.5 ? 'slow' : 'go') : 'stop'
 }
 
@@ -16,10 +15,10 @@ export class Traffic {
   cars: Car[] = []; trams: { line: Float32Array; cum: number[]; s: number; dir: number; v: number; hold: number; x: number; z: number; h: number }[] = []; honks: Honk[] = []
   private q = 1; private R = () => hash(this.q++ * 5.13)
   constructor(private c: City, private max: number) {
-    for (const line of c.tram) { const cum = [0]; for (let i = 2; i < line.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1])); if (cum[cum.length - 1] > 120) this.trams.push({ line, cum, s: cum[cum.length - 1] * 0.35, dir: 1, v: 0, hold: 0, x: 0, z: 0, h: 0 }) }
+    for (const line of c.tram) { const cum = [0]; for (let i = 2; i < line.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1])); if (cum[cum.length - 1] > 500 && this.trams.length < 6) this.trams.push({ line, cum, s: cum[cum.length - 1] * 0.35, dir: 1, v: 0, hold: 0, x: 0, z: 0, h: 0 }) }
   }
-  private lanes(e: Edge) { const U = e.w > 8 ? e.w / 2 - 2.1 : e.w / 2 - 0.3, n = Math.max(1, Math.floor(U / 3)); return { U, n } }
-  private offset(e: Edge, lane: number) { const { U, n } = this.lanes(e); return e.oneway ? 0 : ((Math.min(lane, n - 1) + 0.5) * U) / n }
+  private lanes(e: Edge) { if (e.oneway) { const U = Math.max(2.4, e.w - (e.w > 8 ? 2.4 : 0.4)); return { U, n: Math.max(1, Math.floor(U / 2.9)) } } const U = e.w > 8 ? e.w / 2 - 2.1 : e.w / 2 - 0.3, n = Math.max(1, Math.floor(U / 3)); return { U, n } }
+  private offset(e: Edge, lane: number) { const { U, n } = this.lanes(e); return e.oneway ? U / 2 - ((n - 1 - Math.min(lane, n - 1)) + 0.5) * U / n - (e.w > 8 ? 1 : 0) : ((Math.min(lane, n - 1) + 0.5) * U) / n }
   /** Point on an edge, driving on the left. */
   private spot(e: Edge, dir: number, s: number, off: number) { const p = this.c.at(e, dir > 0 ? s : e.len - s), dx = p.dx * dir, dz = p.dz * dir; return { x: p.x + dz * off, z: p.z - dx * off, dx, dz } }
   private near: Edge[] = []; private scan = 0
@@ -34,8 +33,8 @@ export class Traffic {
   step(dt: number, time: number, me: { x: number; z: number; vx: number; vz: number }) {
     const c = this.c; this.honks.length = 0; if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 300) } this.cars = this.cars.filter((o) => Math.hypot(o.x - me.x, o.z - me.z) < 360); for (let k = 0; k < 4 && this.cars.length < this.max; k++) this.spawn(me.x, me.z, time < 2 ? 25 : 120)
     for (const o of this.cars) {
-      const L = VLEN[o.t] / 2, fx = Math.sin(o.h), fz = Math.cos(o.h); let want = o.top, node = o.dir > 0 ? o.e.b : o.e.a; const stopAt = o.e.len - Math.max(c.nodeR[node] + 4, 5)
-      if (!o.turn) { const sg = signal(c, node, o.e, time), gap = stopAt - o.s - L; if (sg === 'stop' || (sg === 'slow' && gap > 7)) { if (gap > -1.5 && gap < 26) want = Math.min(want, Math.max(0, gap - 0.4) * 0.65) } else if (gap < 16) want = Math.min(want, 4.6) } else want = Math.min(want, 4.8)
+      const L = VLEN[o.t] / 2, fx = Math.sin(o.h), fz = Math.cos(o.h); let want = o.top, node = o.dir > 0 ? o.e.b : o.e.a; const stopAt = Math.max(o.e.len * 0.5, o.e.len - Math.max(c.nodeR[node] + 3, 4))
+      if (!o.turn) { const sg = signal(c, node, o.e, time), gap = stopAt - o.s - L; if (sg === 'stop' || (sg === 'slow' && gap > 7)) { if (gap > -1.5 && gap < 26) want = Math.min(want, Math.max(0, gap - 0.4) * 0.65) } else if (gap < 12 && c.links[node].length > 2 && o.e.w < 9) want = Math.min(want, 5.2) } else want = Math.min(want, 4.8)
       let blockedByMe = false
       const look = (x: number, z: number, half: number, vx: number, vz: number, mine: boolean) => { const rx = x - o.x, rz = z - o.z, f = rx * fx + rz * fz, l = Math.abs(rx * fz - rz * fx); if (f < 0 || f > 22) return; if (l > (mine ? 1.45 : 1.65)) return; const along = vx * fx + vz * fz; if (!mine && along < -0.5) return; const gap = f - L - half - 1.3; if (gap < 14) { const w = Math.max(0, along + gap * 0.75); if (w < want) { want = w; blockedByMe = mine } } }
       for (const p of this.cars) if (p !== o) look(p.x, p.z, VLEN[p.t] / 2, Math.sin(p.h) * p.v, Math.cos(p.h) * p.v, false); look(me.x, me.z, 0.9, me.vx, me.vz, true)
@@ -47,8 +46,8 @@ export class Traffic {
         if (T.u >= 1) { o.e = T.next; o.dir = T.dir; o.lane = T.lane; o.off = this.offset(o.e, o.lane); const n2 = o.dir > 0 ? o.e.a : o.e.b; o.s = Math.min(o.e.len * 0.5, c.nodeR[n2] + 4); o.turn = null }
       } else {
         o.s += o.v * dt; if (o.s >= stopAt) {
-          const opts = c.links[node].map((i) => c.edges[i]).filter((e) => e !== o.e && !(e.oneway && e.a !== node) && e.len > 14 && (o.t !== 'bus' || e.w > 8)); if (!opts.length) { o.x = 1e6; continue }
-          let r = this.R() * opts.reduce((s, e) => s + e.w * e.w, 0), next = opts[0]; for (const e of opts) { r -= e.w * e.w; if (r <= 0) { next = e; break } } const dir = next.a === node ? 1 : -1, lane = Math.min(o.lane, this.lanes(next).n - 1), s0 = Math.min(next.len * 0.5, c.nodeR[node] + 4), q = this.spot(next, dir, s0, this.offset(next, lane)), l = Math.hypot(q.x - o.x, q.z - o.z), k = l * 0.4
+          const opts = c.links[node].map((i) => c.edges[i]).filter((e) => e !== o.e && !(e.oneway && e.a !== node) && e.len > 2 && (o.t !== 'bus' || e.w > 7.5)); if (!opts.length) { o.x = 1e6; continue }
+          const like = (e: Edge) => { const q = c.at(e, e.a === node ? Math.min(6, e.len / 2) : Math.max(e.len - 6, e.len / 2)), k = e.a === node ? 1 : -1, dot = (q.dx * fx + q.dz * fz) * k; return e.w * e.w * Math.max(0.01, 1.05 + dot) ** 2 }; let r = this.R() * opts.reduce((s, e) => s + like(e), 0), next = opts[0]; for (const e of opts) { r -= like(e); if (r <= 0) { next = e; break } } const dir = next.a === node ? 1 : -1, lane = Math.min(o.lane, this.lanes(next).n - 1), s0 = Math.min(next.len * 0.5, c.nodeR[node] + 4), q = this.spot(next, dir, s0, this.offset(next, lane)), l = Math.hypot(q.x - o.x, q.z - o.z), k = l * 0.4
           o.turn = { p: [o.x, o.z, o.x + fx * k, o.z + fz * k, q.x - q.dx * k, q.z - q.dz * k, q.x, q.z], u: 0, len: Math.max(2, l * 1.08), next, dir, lane }
         } else { const p = this.spot(o.e, o.dir, o.s, o.off); o.x = p.x; o.z = p.z; const h = Math.atan2(p.dx, p.dz), d = Math.atan2(Math.sin(h - o.h), Math.cos(h - o.h)); o.h += d * Math.min(1, dt * 6) }
       }

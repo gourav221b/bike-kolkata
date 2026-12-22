@@ -6,6 +6,7 @@ export interface Edge {
   w: number; walk: number; cls: string; name: string; bn: string; oneway: boolean
 }
 export interface Building { pts: Float32Array; h: number; x: number; z: number; r: number; seed: number }
+export interface Deck { pts: Float32Array; w: number; name: string }
 export interface Place { id: string; name: string; bn: string; line: string; find: number; x: number; z: number }
 export interface TileData { r: number[][][]; w: number[][][]; g: number[][][]; p: number[][][] }
 export interface Hit { edge: Edge; d: number; s: number; x: number; z: number; dx: number; dz: number; side: number }
@@ -13,7 +14,7 @@ interface Raw {
   source: 'osm' | 'hand'; tile: number; bounds: [number, number, number, number]; nodes: [number, number][]
   edges: { a: number; b: number; p: number[]; w: number; k: number; c: string; n: string; nb: string; o: number }[]
   tiles: Record<string, TileData>; buildings: { p: number[]; h: number }[]
-  green: number[][]; river: number[][]; tram: number[][]; places: Place[]
+  green: number[][]; river: number[][]; tram: number[][]; over: { p: number[]; w: number; n: string }[]; places: Place[]
 }
 
 const metres = (p: number[]) => Float32Array.from(p, (v) => v / 10)
@@ -47,7 +48,9 @@ export class City {
   readonly tiles: Record<string, TileData>; readonly tile: number; readonly bounds: [number, number, number, number]
   readonly green: Float32Array[]; readonly river: Float32Array[]; readonly tram: Float32Array[]
   readonly links: number[][]; readonly source: string
-  readonly nodeR: number[]
+  readonly nodeR: number[]; readonly over: Deck[]
+  /** Which signalled junction a node belongs to, or -1. Divided roads meet at several nodes that share one signal. */
+  readonly signalOf: Int32Array; readonly signals: { x: number; z: number; ref: number }[] = []
   private edgeGrid = new Grid<{ e: Edge; i: number }>(50)
   private solidGrid = new Grid<Float32Array>(30)
 
@@ -69,6 +72,7 @@ export class City {
       return e
     })
     this.nodeR = this.links.map((l) => Math.max(0, ...l.map((i) => this.edges[i].w / 2)))
+    this.over = raw.over.map((o) => ({ pts: metres(o.p), w: o.w, name: o.n })); this.signalOf = this.findSignals()
     this.buildings = raw.buildings.map((b, i) => {
       const pts = metres(b.p); this.addSolid(pts)
       let x = 0, z = 0; const n = pts.length / 2
@@ -76,6 +80,21 @@ export class City {
       let r = 0; for (let k = 0; k < n; k++) r = Math.max(r, Math.hypot(pts[k * 2] - x, pts[k * 2 + 1] - z))
       return { pts, h: b.h, x, z, r, seed: hash(i + 1) }
     })
+  }
+
+  /** Direction a street leaves a node, in radians. */
+  bearing(e: Edge, node: number) { const p = this.at(e, e.a === node ? Math.min(12, e.len / 2) : Math.max(e.len - 12, e.len / 2)); return Math.atan2(p.dz, p.dx) }
+  private findSignals() {
+    const id = new Int32Array(this.nodes.length).fill(-1), big = (e: Edge) => /trunk|primary|secondary/.test(e.cls), group = this.nodes.map((_, i) => i), root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])))
+    for (const e of this.edges) if (big(e) && e.len < 34) group[root(e.a)] = root(e.b)
+    const sets = new Map<number, number[]>(); this.nodes.forEach((_, i) => { const r = root(i); if (!sets.has(r)) sets.set(r, []); sets.get(r)!.push(i) })
+    for (const set of sets.values()) {
+      const arms = set.flatMap((n) => this.links[n].map((i) => this.edges[i]).filter((e) => big(e) && e.len >= 34).map((e) => ({ e, a: this.bearing(e, n) })))
+      if (arms.length < 3) continue; const ref = arms.reduce((p, q) => (q.e.w > p.e.w ? q : p)).a
+      if (!arms.some((q) => Math.abs(Math.sin(q.a - ref)) > 0.6)) continue
+      let x = 0, z = 0; for (const n of set) { x += this.nodes[n][0] / set.length; z += this.nodes[n][1] / set.length; id[n] = this.signals.length } this.signals.push({ x, z, ref })
+    }
+    return id
   }
 
   addSolid(p: Float32Array) {

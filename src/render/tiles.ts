@@ -84,7 +84,7 @@ export class Tiles {
       const s0 = c.nodeR[e.a] + 5, s1 = e.len - c.nodeR[e.b] - 5
       for (let s = s0 + 5; s < s1 - 5; s += 6) { const p = c.at(e, s); if (Math.hypot(p.x - t.x, p.z - t.z) > T) continue
         if (e.w > 20 && !e.oneway) { for (const o of [-0.18, 0.18]) stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 6.05, 0.12, 1); for (const o of [-e.w / 4, e.w / 4]) stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 2.6, 0.13) } else stripe(p.x, p.z, p.dx, p.dz, 2.6, 0.13) }
-      if (e.w > 9 && s1 - s0 > 25) for (const [n, s] of [[e.a, s0 - 1.5], [e.b, s1 + 1.5]] as const) if (c.links[n].length > 2) { const p = c.at(e, s); for (let o = -e.w / 2 + 0.8; o < e.w / 2 - 0.4; o += 1.05) stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 3.2, 0.5) }
+      if (e.len > 34) for (const [n, s] of [[e.a, s0 - 1.5], [e.b, s1 + 1.5]] as const) if (c.signalOf[n] >= 0) { const p = c.at(e, s); for (let o = -e.w / 2 + 0.8; o < e.w / 2 - 0.4; o += 1.05) stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 3.2, 0.5) }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 2)); g.setIndex(idx); g.computeBoundingSphere()
     t.ground = new THREE.Mesh(g, this.ground); t.ground.receiveShadow = true; t.ground.matrixAutoUpdate = false; this.group.add(t.ground)
@@ -183,7 +183,7 @@ export class Tiles {
     const c = this.city; let q = 1; const R = () => hash(q++ * 1.37)
     const side = (e: Edge, s: number, sd: number, off: number) => { const p = c.at(e, s); return { x: p.x - p.dz * off * sd, z: p.z + p.dx * off * sd, ry: Math.atan2(p.dz * sd, -p.dx * sd), dx: p.dx, dz: p.dz } }
     for (const e of c.edges) {
-      const a = c.nodeR[e.a] + 7, b = e.len - c.nodeR[e.b] - 7, main = e.w > 10, kerb = e.w / 2 + 0.45, back = e.w / 2 + e.walk
+      const a = c.nodeR[e.a] + 7, b = e.len - c.nodeR[e.b] - 7, main = /trunk|primary|secondary/.test(e.cls), kerb = e.w / 2 + 0.45, back = e.w / 2 + e.walk
       const park = e.name === 'Park Street'
       for (const sd of [-1, 1]) {
         const green = (() => { const p = side(e, e.len / 2, sd, back + 8); return c.isGreen(p.x, p.z) })()
@@ -193,20 +193,20 @@ export class Tiles {
           if (green) { if (r < 0.07) add({ t: 'tea', ...side(e, s, sd, back + 1), s: r * 14 }); else if (r < 0.15) add({ t: 'bench', ...side(e, s, sd, back - 0.6), s: r }); continue }
           if (r < 0.1 && e.walk > 1.6) add({ t: 'tea', ...p, s: r * 10 }); else if (r < 0.3 && e.walk > 2.5 && !park) add({ t: 'hawker', ...p, s: r }); else if (r < 0.36) add({ t: 'bin', ...p, s: r }); else if (r < 0.4) add({ t: 'tube', ...p, s: r })
           else if (r < 0.82 && e.w > 6) {
-            const t = r < 0.52 ? 'taxi' : r < 0.62 ? 'car' : r < 0.7 ? 'rickshaw' : r < 0.76 ? 'auto' : 'scooter', o = side(e, s, sd, e.w / 2 - (t === 'scooter' ? 0.8 : 1.05)), way = -sd
+            const t = r < 0.52 ? 'taxi' : r < 0.62 ? 'car' : r < 0.7 ? 'rickshaw' : r < 0.76 ? 'auto' : 'scooter', o = side(e, s, sd, e.w / 2 - (t === 'scooter' ? 0.8 : 1.05)), way = e.oneway ? 1 : -sd
             if (e.w > 8 || t === 'scooter' || t === 'rickshaw') this.parked.push({ t, x: o.x, z: o.z, ry: Math.atan2(p.dx * -way, p.dz * -way), s: R() })
           }
         }
-        if (green && e.w > 10) for (let s = a + 10; s < b - 34; s += 46) { const p = side(e, s, sd, back + 0.3), n = side(e, s + 36, sd, back + 0.3); add({ t: 'rail', ...p, s: 0, a: n.x - p.x, b: n.z - p.z }); const w = 0.12, l = Math.hypot(n.x - p.x, n.z - p.z), ux = -(n.z - p.z) / l * w, uz = (n.x - p.x) / l * w; c.addSolid(Float32Array.of(p.x - ux, p.z - uz, n.x - ux, n.z - uz, n.x + ux, n.z + uz, p.x + ux, p.z + uz)) }
+        if (green && main) for (let s = a + 10; s < b - 34; s += 46) { const p = side(e, s, sd, back + 0.3), n = side(e, s + 36, sd, back + 0.3); add({ t: 'rail', ...p, s: 0, a: n.x - p.x, b: n.z - p.z }); const w = 0.12, l = Math.hypot(n.x - p.x, n.z - p.z), ux = -(n.z - p.z) / l * w, uz = (n.x - p.x) / l * w; c.addSolid(Float32Array.of(p.x - ux, p.z - uz, n.x - ux, n.z - uz, n.x + ux, n.z + uz, p.x + ux, p.z + uz)) }
         if (main && b - a > 90) add({ t: 'stop', ...side(e, (a + b) / 2 + sd * 20, sd, kerb + 0.9), s: R() })
       }
       if (park) for (let s = a - 4; s < b + 4; s += 13) { const l = side(e, s, -1, back - 0.2), r = side(e, s, 1, back - 0.2); add({ t: 'festoon', x: l.x, z: l.z, ry: 0, s: R(), a: r.x - l.x, b: r.z - l.z }) }
     }
     c.links.forEach((ls, n) => {
-      if (ls.length < 3) return; const main = ls.filter((i) => c.edges[i].w > 10).length > 1
+      if (ls.length < 3) return; const main = c.signalOf[n] >= 0
       ls.forEach((i, k) => {
         const e = c.edges[i], at = e.a === n ? c.nodeR[n] + 2.5 : e.len - c.nodeR[n] - 2.5, sd = e.a === n ? 1 : -1; if (e.len < 30) return
-        const p = side(e, at, sd, e.w / 2 + 0.5); if (main && e.w > 8) { const ry = Math.atan2(p.dx * sd, p.dz * sd); add({ t: 'signal', ...p, ry, s: e.w }); this.signals.push({ x: p.x, z: p.z, ry, n, e: i }) }
+        const p = side(e, at, sd, e.w / 2 + 0.5); if (main && e.len >= 34 && !(e.oneway && e.a === n)) { const ry = Math.atan2(p.dx * sd, p.dz * sd); add({ t: 'signal', ...p, ry, s: e.w }); this.signals.push({ x: p.x, z: p.z, ry, n, e: i }) }
         const id = this.plates.findIndex(([x]) => x === e.name); if (id >= 0 && k % 2 === 0) { const o = side(e, at + sd * 5, -sd, e.w / 2 + e.walk - 0.5); add({ t: 'plate', ...o, s: id }) }
       })
     })
