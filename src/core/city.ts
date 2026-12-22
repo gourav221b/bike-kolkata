@@ -157,6 +157,10 @@ export class City {
     }
     return touched
   }
+  /** Is this spot beneath, or within `gap` metres of, a flyover? */
+  underDeck(x: number, z: number, gap = 0) {
+    return this.over.some(({ pts: p, w }) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) < w / 2 + gap) return true } return false })
+  }
   blocked(x: number, z: number) { return this.solidGrid.at(x, z).some((b) => insidePoly(b, x, z)) }
   isGreen(x: number, z: number) { return this.green.some((g) => insidePoly(g, x, z)) }
   isWater(x: number, z: number) { return this.river.some((g) => insidePoly(g, x, z)) }

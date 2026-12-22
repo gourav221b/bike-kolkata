@@ -26,8 +26,8 @@ export class Traffic {
     for (let k = 0; k < 14; k++) {
       const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e || e.len < 30 || this.R() > e.w / 18) continue; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
       if (d < near || d > 330 || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
-      const r = this.R(), t: VType = e.w > 10 && r < 0.13 ? 'bus' : r < 0.5 ? 'taxi' : r < 0.7 ? 'car' : r < 0.85 ? 'auto' : e.w < 12 && r < 0.9 ? 'rickshaw' : 'scooter'
-      this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'bus' ? 7.5 : t === 'auto' ? 7 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, z: p.z, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0 }); return
+      const r = this.R(), t: VType = e.w > 10 && r < 0.13 ? 'bus' : r < 0.5 ? 'taxi' : r < 0.7 ? 'car' : r < 0.85 ? 'auto' : e.w < 12 && r < 0.88 ? 'rickshaw' : r < 0.92 ? 'scooter' : 'motorbike'
+      this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'bus' ? 7.5 : t === 'auto' ? 7 : t === 'motorbike' ? 9.5 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, z: p.z, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0 }); return
     }
   }
   step(dt: number, time: number, me: { x: number; z: number; vx: number; vz: number }) {
@@ -58,7 +58,7 @@ export class Traffic {
   /** Bumps the rider off any vehicle. Returns the closing speed. */
   hit(p: { x: number; z: number }) {
     let hard = 0; const test = (x: number, z: number, h: number, L: number, W: number, v: number) => { const rx = p.x - x, rz = p.z - z, s = Math.sin(h), k = Math.cos(h), f = rx * s + rz * k, l = rx * k - rz * s; if (Math.abs(f) > L || Math.abs(l) > W) return; if (L - Math.abs(f) < W - Math.abs(l)) { const m = Math.sign(f) * (L - Math.abs(f)); p.x += s * m; p.z += k * m } else { const m = Math.sign(l) * (W - Math.abs(l)); p.x += k * m; p.z -= s * m } hard = Math.max(hard, 1 + v) }
-    for (const o of this.cars) if (Math.abs(o.x - p.x) < 8 && Math.abs(o.z - p.z) < 8) test(o.x, o.z, o.h, VLEN[o.t] / 2 + 0.45, (o.t === 'bus' ? 1.25 : o.t === 'scooter' ? 0.4 : 0.82) + 0.35, o.v); for (const t of this.trams) test(t.x, t.z, t.h, 9.3, 1.5, t.v); return hard
+    for (const o of this.cars) if (Math.abs(o.x - p.x) < 8 && Math.abs(o.z - p.z) < 8) test(o.x, o.z, o.h, VLEN[o.t] / 2 + 0.45, (o.t === 'bus' ? 1.3 : o.t === 'scooter' || o.t === 'motorbike' ? 0.4 : 0.82) + 0.35, o.v); for (const t of this.trams) test(t.x, t.z, t.h, 9.3, 1.5, t.v); return hard
   }
 }
 

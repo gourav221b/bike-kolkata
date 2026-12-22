@@ -3,7 +3,8 @@
 import * as THREE from 'three'
 import { Mesher } from './mesher'
 import { BN, HAND } from './paint'
-import { solidMaterial } from './materials'
+import { solidMaterial, U } from './materials'
+import { type Models, packedMaterial } from './models'
 
 interface St { z: number; hw: number; y0: number; y1: number; n?: number; top?: number }
 interface Dim { len: number; w: number; h: number }
@@ -88,28 +89,6 @@ function sedan(taxi: boolean) {
   if (taxi) { m.color('#fff8dc'); m.glow = 2.5; m.box(0.42, 0.13, 0.14, 0, 1.58, 0.05); m.glow = 0 }
   return { geo: m.build(), tex: s.tex(), len: 4.4 }
 }
-function bus() {
-  const d = { len: 9.2, w: 2.5, h: 3.05 }, s = new Skin(d, '#1c57a8'), m = new Mesher(), glass = '#18242a'
-  s.side((c, text) => {
-    c.fillStyle = '#f2c019'; c.fillRect(0, 1.18, 9.3, 0.34); c.fillStyle = '#e8ece9'; c.fillRect(0, 2.5, 9.3, 0.7); c.fillStyle = '#b8231f'; c.fillRect(0, 1.52, 9.3, 0.05); c.fillRect(0, 1.13, 9.3, 0.05)
-    for (let i = 0; i < 7; i++) { rr(c, 0.55 + i * 1.18, 1.66, 1.02, 0.76, 0.05, glass); c.fillStyle = '#c8cdcc'; for (const q of [0.22, 0.44]) c.fillRect(0.55 + i * 1.18, 1.66 + q, 1.02, 0.03) } rr(c, 1.72, 0.42, 0.88, 2.0, 0.03, '#0f1619'); rr(c, 7.1, 0.42, 0.88, 2.0, 0.03, '#0f1619')
-    text('গড়িয়া – হাওড়া', 4.85, 1.35, 0.27, '#8c1212', HAND, 3.6); text('পার্ক স্ট্রিট • ধর্মতলা • বিবাদী বাগ', 4.85, 2.72, 0.2, '#17336b', BN, 4); text('আবার দেখা হবে', 4.85, 0.82, 0.26, '#fbe08a', HAND, 3)
-    for (const x of [1.15, 6.6]) { c.fillStyle = '#0b0c0d'; c.beginPath(); c.arc(x, 0.48, 0.58, 0, 7); c.fill() } c.fillStyle = '#4b3d2b77'; c.fillRect(0, 0.2, 9.3, 0.32)
-  })
-  s.end('F', (c, text) => { c.fillStyle = '#e8ece9'; c.fillRect(-2, 2.45, 4, 0.8); rr(c, -1.12, 1.4, 1.08, 0.98, 0.08, glass); rr(c, 0.04, 1.4, 1.08, 0.98, 0.08, glass); rr(c, -0.85, 2.5, 1.7, 0.36, 0.04, '#101010'); text('২১৮ হাওড়া', 0, 2.67, 0.3, '#ffb31a'); c.fillStyle = '#f2c019'; c.fillRect(-2, 1.0, 4, 0.3); text('জয় মা তারা', 0, 1.14, 0.25, '#8c1212', HAND); rr(c, -0.5, 0.56, 1, 0.34, 0.05, '#15181a') })
-  s.end('B', (c, text) => { c.fillStyle = '#e8ece9'; c.fillRect(-2, 2.45, 4, 0.8); rr(c, -1, 1.55, 2, 0.8, 0.08, glass); c.fillStyle = '#f2c019'; c.fillRect(-2, 1.02, 4, 0.34); text('HORN PLEASE', 0, 1.2, 0.27, '#8c1212'); text('২১৮', 0, 0.78, 0.3, '#fff', HAND) })
-  loft(m, d, [{ z: -4.58, hw: 1.14, y0: 0.45, y1: 2.85, n: 8 }, { z: -4.45, hw: 1.22, y0: 0.38, y1: 2.98, n: 9 }, { z: 4.3, hw: 1.22, y0: 0.38, y1: 2.98, n: 9 }, { z: 4.52, hw: 1.17, y0: 0.42, y1: 2.9, n: 8 }, { z: 4.58, hw: 1.1, y0: 0.5, y1: 2.8, n: 8 }], 36)
-  lampPair(m, 0.86, 0.75, 4.57, 0.12); tails(m, 1.02, 0.7, -4.6, 0.16, 0.24); wheels(m, 0.48, 1.08, [3.45, -2.0], '#b9402c', 0.28); m.color('#c9cdcc').box(2.3, 0.2, 0.12, 0, 0.42, 4.64).box(2.3, 0.2, 0.12, 0, 0.42, -4.64); m.color('#8d8d86'); for (const x of [-0.9, 0.9]) m.box(0.04, 0.16, 6, x, 2.98, -0.6); m.color('#6d4a2d').box(1.2, 0.35, 0.8, 0, 2.98, -2)
-  return { geo: m.build(), tex: s.tex(), len: 9.4 }
-}
-function auto() {
-  const d = { len: 2.7, w: 1.34, h: 1.76 }, s = new Skin(d, '#157a43'), m = new Mesher()
-  s.side((c, text) => { c.fillStyle = '#efb71b'; c.fillRect(0, 1.06, 3, 0.9); poly(c, [[0.5, 0.72], [0.72, 1.5], [1.25, 1.54], [1.25, 0.52], [0.85, 0.42]], '#12100e'); poly(c, [[1.34, 0.84], [1.34, 1.52], [2.0, 1.48], [2.1, 0.84]], '#12100e'); c.fillStyle = '#e9e6da'; c.fillRect(0.2, 0.8, 0.2, 0.05); text('অটো', 1.75, 0.66, 0.17, '#ffe9a0', HAND) })
-  s.end('F', (c, text) => { rr(c, -0.5, 0.94, 1, 0.56, 0.06, '#1c262b'); text('পার্ক সার্কাস', 0, 1.6, 0.13, '#8c1212'); c.fillStyle = '#efb71b'; c.fillRect(-0.3, 0.55, 0.6, 0.08) }); s.end('B', (c, text) => { c.fillStyle = '#efb71b'; c.fillRect(-1, 1.06, 2, 0.8); rr(c, -0.32, 1.16, 0.64, 0.26, 0.05, '#1c262b'); text('মায়ের আশীর্বাদ', 0, 0.86, 0.13, '#ffe9a0', HAND) })
-  loft(m, d, [{ z: -1.32, hw: 0.56, y0: 0.36, y1: 1.5 }, { z: -1.2, hw: 0.63, y0: 0.28, y1: 1.68, n: 5 }, { z: 0.35, hw: 0.64, y0: 0.26, y1: 1.74, n: 5 }, { z: 0.78, hw: 0.56, y0: 0.28, y1: 1.62, n: 4 }, { z: 1.02, hw: 0.42, y0: 0.32, y1: 1.05, n: 3 }, { z: 1.24, hw: 0.24, y0: 0.4, y1: 0.86, n: 2.6 }])
-  lampPair(m, 0.2, 0.66, 1.17, 0.07); tails(m, 0.48, 0.55, -1.33, 0.1, 0.12); wheels(m, 0.23, 0.55, [-0.8], '#8d9294', 0.12); m.push(0, 0.23, 1.0); m.rot('z', Math.PI / 2); m.color('#17181a').lathe([[0.13, -0.06], [0.22, -0.05], [0.23, 0], [0.22, 0.05], [0.13, 0.06]], 16); m.pop()
-  return { geo: m.build(), tex: s.tex(), len: 2.8 }
-}
 function tram() {
   const d = { len: 8.6, w: 2.1, h: 3.1 }, s = new Skin(d, '#f1efe4'), m = new Mesher()
   s.side((c, text) => { c.fillStyle = '#23559f'; c.fillRect(0, 0, 9, 1.42); c.fillStyle = '#e9b51e'; c.fillRect(0, 1.4, 9, 0.06); c.fillRect(0, 0.62, 9, 0.04); for (let i = 0; i < 8; i++) { rr(c, 0.92 + i * 0.87, 1.56, 0.74, 0.8, 0.05, '#1a262c'); c.fillStyle = '#d8d3c1'; c.fillRect(0.92 + i * 0.87, 1.98, 0.74, 0.035) } for (const x of [0.12, 7.66]) rr(c, x, 0.4, 0.72, 2.0, 0.03, '#12181b'); text('কলিকাতা ট্রামওয়েজ', 4.3, 1.06, 0.34, '#f6e7b0', HAND, 5); text('ধর্মতলা – ময়দান', 4.3, 2.58, 0.2, '#23559f', BN, 4) })
@@ -130,18 +109,29 @@ function scooter() {
   return { geo: m.build(), tex: null, len: 1.8 }
 }
 
-export type VType = 'taxi' | 'car' | 'bus' | 'auto' | 'tram' | 'rickshaw' | 'scooter'
-export const VLEN: Record<VType, number> = { taxi: 4.4, car: 4.4, bus: 9.4, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8 }
-export function vehicleModels() {
-  const make = { taxi: () => sedan(true), car: () => sedan(false), bus, auto, tram, rickshaw, scooter }
-  return Object.fromEntries(Object.entries(make).map(([k, f]) => { const o = f(); return [k, { geo: o.geo, mat: solidMaterial(o.tex, { roughness: 0.34, metalness: 0.08, envMapIntensity: 1.1, side: k === 'rickshaw' ? THREE.DoubleSide : THREE.FrontSide }) }] })) as unknown as Record<VType, { geo: THREE.BufferGeometry; mat: THREE.Material }>
+export type VType = 'taxi' | 'car' | 'bus' | 'auto' | 'tram' | 'rickshaw' | 'scooter' | 'motorbike'
+export const VLEN: Record<VType, number> = { taxi: 4.4, car: 4.4, bus: 11.2, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8, motorbike: 2.1 }
+export interface Look { lods: THREE.BufferGeometry[]; mat: THREE.Material; depth?: THREE.Material; lamps?: THREE.BufferGeometry }
+export function vehicleModels(models: Models) {
+  const make = { taxi: () => sedan(true), car: () => sedan(false), tram, rickshaw, scooter }
+  const out = Object.fromEntries(Object.entries(make).map(([k, f]) => { const o = f(); return [k, { lods: [o.geo], mat: solidMaterial(o.tex, { roughness: 0.34, metalness: 0.08, envMapIntensity: 1.1, side: k === 'rickshaw' ? THREE.DoubleSide : THREE.FrontSide }) }] })) as unknown as Record<VType, Look>
+  // Head and tail lamps for the downloaded models: [x, y, z front, z back, size].
+  for (const [k, l] of [['auto', [[0.3, 0.72, 1.3, -1.32, 0.07], [-0.3, 0.72, 1.3, -1.32, 0.07]]], ['bus', [[0.9, 0.75, 5.5, -5.56, 0.12], [-0.9, 0.75, 5.5, -5.56, 0.12]]], ['motorbike', [[0, 0.82, 0.78, -0.95, 0.07]]]] as [VType, number[][]][]) {
+    const m = models.m[k], { m: mat, depth } = packedMaterial(m.map ?? null, { roughness: 0.42, metalness: k === 'motorbike' ? 0.35 : 0.05, vertexColors: k === 'motorbike', envMapIntensity: 1.1, side: k === 'bus' ? THREE.DoubleSide : THREE.FrontSide }), q = new Mesher(); q.glow = 6
+    for (const [x, y, f, b, r] of l) { q.color('#fff2cf').ball(r, r, 0.03, x, y, f, 8, 5); q.color('#c01a10').ball(r, r * 0.8, 0.03, x, y, b, 8, 5) } out[k] = { lods: m.lods, mat, depth, lamps: q.build() }
+  }
+  return out
 }
-/** A pool of one model that can be refilled every frame. */
+/** A pool of one vehicle that can be refilled every frame, with a lighter copy for distance. */
 export class Fleet {
-  mesh: THREE.InstancedMesh; n = 0; private o = new THREE.Object3D(); private c = new THREE.Color()
-  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, max: number) { this.mesh = new THREE.InstancedMesh(geo, mat, max); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.setColorAt(0, this.c.set('#fff')); this.mesh.count = 0 }
-  begin() { this.n = 0 }
-  add(x: number, y: number, z: number, ry: number, tint = '#ffffff') { if (this.n >= this.mesh.instanceMatrix.count) return; this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.updateMatrix(); this.mesh.setMatrixAt(this.n, this.o.matrix); this.mesh.setColorAt(this.n++, this.c.set(tint)) }
-  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true }
+  group = new THREE.Group(); private sets: { mesh: THREE.InstancedMesh; n: number }[]; private lamps?: THREE.InstancedMesh; private k = 0; private o = new THREE.Object3D(); private c = new THREE.Color(); private eye = { x: 0, z: 0 }
+  constructor(look: Look, max: number, lampMat: THREE.Material) {
+    this.sets = look.lods.map((g, l) => { const mesh = new THREE.InstancedMesh(g, look.mat, max); if (look.depth) mesh.customDepthMaterial = look.depth; mesh.castShadow = l === 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.group.add(mesh); return { mesh, n: 0 } })
+    if (look.lamps) { this.lamps = new THREE.InstancedMesh(look.lamps, lampMat, max); this.lamps.frustumCulled = false; this.lamps.count = 0; this.group.add(this.lamps) }
+  }
+  begin(x: number, z: number) { this.eye = { x, z }; this.k = 0; for (const s of this.sets) s.n = 0 }
+  add(x: number, y: number, z: number, ry: number, tint = '#ffffff') { const s = this.sets[Math.min(this.sets.length - 1, Math.hypot(x - this.eye.x, z - this.eye.z) > 34 ? 1 : 0)]; if (s.n >= s.mesh.instanceMatrix.count) return; this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n++, this.c.set(tint)); if (this.lamps && this.k < this.lamps.instanceMatrix.count) this.lamps.setMatrixAt(this.k++, this.o.matrix) }
+  end() { for (const s of this.sets) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } if (this.lamps) { this.lamps.count = this.k; this.lamps.visible = this.k > 0 && U.night.value > 0.05; this.lamps.instanceMatrix.needsUpdate = true } }
 }
 export const PAINTS = ['#ffffff', '#c9ccce', '#8b1a1a', '#26364f', '#d9d2c0', '#3c4042', '#6d7f8c', '#f4f4f0']
+export const BIKES = ['#ffffff', '#ff8a7a', '#9fc0ff', '#ffffff', '#c9c9c9']

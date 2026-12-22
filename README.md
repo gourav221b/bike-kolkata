@@ -26,12 +26,16 @@ Drag to look around. On a phone, use the on-screen stick and bell.
 
 ## The map
 
-`public/data/city.json` holds the whole city. `npm run map:build` makes it from one of two sources:
+Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenStreetMap data, cut from a Humanitarian OpenStreetMap Team export of September 2025 (`data/osm-streets.json`, Open Database License).
 
-1. `data/osm-raw.json`, if it exists: real streets, building outlines, parks, water and tram lines from OpenStreetMap. Get it with `npm run map:fetch`, which needs access to `overpass-api.de`.
-2. Otherwise `data/hand-map.json`: the main streets placed by hand. **These positions are approximate**, and the buildings between them are generated.
+- **Buildings are generated** along those streets. The export has no building outlines, so they do not match real ones.
+- The river bank and park edges (`data/areas.json`) are traced by hand, and landmark positions (`data/landmarks.json`) are placed by eye against the streets.
 
-The credits page picks the right attribution for whichever source was used.
+`npm run map:build` turns these into `public/data/city.json`. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first.
+
+## Models
+
+`public/models` holds the people, animals and vehicles in a compact format. `scripts/models` has the scripts that made them. Makers and licences are listed in `credits/assets.html` and on the credits page; keep that page if you publish the game, because the CC BY models require it.
 
 ## How it is put together
 
@@ -43,7 +47,7 @@ The credits page picks the right attribution for whichever source was used.
 | `src/ui`, `src/audio.ts` | Maps and synthesised sound |
 | `scripts` | Map download, map builder, screenshot tool |
 
-There are no downloaded models, textures or recordings. Everything is built in code when the page loads.
+Buildings, signs, taxis, trams, landmarks and sound are built in code when the page loads.
 
 ## Tests
 

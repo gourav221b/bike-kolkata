@@ -8,7 +8,7 @@ export class StreetMap {
     const [x0, z0, x1, z1] = c.bounds; this.k = Math.min(0.62, 2600 / (x1 - x0)); this.o = [x0, z0]; this.art.width = (x1 - x0) * this.k; this.art.height = (z1 - z0) * this.k; const g = this.art.getContext('2d')!
     const line = (p: ArrayLike<number>, close = false) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) { const [x, y] = this.px(p[i], p[i + 1]); i ? g.lineTo(x, y) : g.moveTo(x, y) } if (close) g.closePath() }
     g.fillStyle = INK.block; g.fillRect(0, 0, this.art.width, this.art.height); for (const r of c.green) { line(r, true); g.fillStyle = INK.green; g.fill() } for (const r of c.river) { line(r, true); g.fillStyle = INK.water; g.fill() } g.lineCap = g.lineJoin = 'round'
-    for (const e of [...c.edges].sort((a, b) => a.w - b.w)) { line(e.pts); g.strokeStyle = e.w > 15 ? INK.main : INK.road; g.lineWidth = Math.max(4, e.w * this.k * 0.95); g.stroke() } for (const t of c.tram) { line(t); g.strokeStyle = INK.tram; g.lineWidth = 2; g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]) }
+    for (const e of [...c.edges].sort((a, b) => a.w - b.w)) { line(e.pts); g.strokeStyle = /trunk|primary|secondary/.test(e.cls) ? INK.main : INK.road; g.lineWidth = Math.max(4, e.w * this.k * 0.95); g.stroke() } for (const t of c.tram) { line(t); g.strokeStyle = INK.tram; g.lineWidth = 2; g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]) }
   }
   px(x: number, z: number) { return [(x - this.o[0]) * this.k, (z - this.o[1]) * this.k] as const }
   mini(g: CanvasRenderingContext2D, x: number, z: number, h: number, found: Set<string>) {

@@ -9,6 +9,8 @@ export class Mesher {
   m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []
   /** Below 1, round shapes use fewer sides. */
   detail = 1
+  /** Lay texture round tubes, for bark. */
+  wrap = false
   glow = 0; extra: number[] = [] // per-vertex light, used after dark
   get count() { return this.pos.length / 3 }
   push(x = 0, y = 0, z = 0, ry = 0, s = 1) {
@@ -73,12 +75,14 @@ export class Mesher {
     seg = Math.max(3, Math.round(seg * this.detail))
     const up = new THREE.Vector3(), t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), base = this.count
     a.set(0, 0, 0)
+    let far = 0
     pts.forEach((p, k) => {
+      if (k) far += Math.hypot(p[0] - pts[k - 1][0], p[1] - pts[k - 1][1], p[2] - pts[k - 1][2]) / 1.6
       const q0 = pts[Math.max(0, k - 1)], q1 = pts[Math.min(pts.length - 1, k + 1)]
       t.set(q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]).normalize()
       if (!k) { up.set(0, 1, 0); if (Math.abs(t.y) > 0.9) up.set(1, 0, 0); a.crossVectors(up, t).normalize() } else a.addScaledVector(t, -a.dot(t)).normalize()
       b.crossVectors(t, a); const R = typeof r === 'number' ? r : r[k]
-      for (let i = 0; i <= seg; i++) { const g = (i / seg) * Math.PI * 2, c = Math.cos(g), s = Math.sin(g), nx = a.x * c + b.x * s, ny = a.y * c + b.y * s, nz = a.z * c + b.z * s; this.v(p[0] + nx * R, p[1] + ny * R, p[2] + nz * R, nx, ny, nz) }
+      for (let i = 0; i <= seg; i++) { const g = (i / seg) * Math.PI * 2, c = Math.cos(g), s = Math.sin(g), nx = a.x * c + b.x * s, ny = a.y * c + b.y * s, nz = a.z * c + b.z * s; this.v(p[0] + nx * R, p[1] + ny * R, p[2] + nz * R, nx, ny, nz, this.wrap ? (i / seg) * 2 : 0, this.wrap ? far : 0) }
     })
     for (let k = 0; k + 1 < pts.length; k++) for (let i = 0; i < seg; i++) { const o = base + k * (seg + 1) + i, u = o + seg + 1; this.idx.push(o, o + 1, u, o + 1, u + 1, u) }
     if (cap) for (const k of [0, pts.length - 1]) {

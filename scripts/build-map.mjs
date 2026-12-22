@@ -34,7 +34,7 @@ function fromOsm(ways) {
   for (const w of ways.map(trim)) {
     if (w.p.length < 2) continue
     const pts = w.p.map(([lon, lat]) => proj(lat, lon)), k = w.k.replace('_link', ''), mid = pts[pts.length >> 1]
-    const raised = Number(w.l) > 0 && w.b, name = names.alias[w.n] ?? w.n ?? ''
+    const raised = Number(w.l) > 0 && w.b, name = (names.alias[w.n] ?? w.n ?? '').replace(/ Ln$/, ' Lane').replace(/ St$/, ' Street').replace(/ Rd$/, ' Road').replace(/ Pl$/, ' Place').replace(/ Tce$/, ' Terrace').replace(/ Ave$/, ' Avenue')
     if (w.t || Number(w.l) < 0) continue
     if (w.k === 'tram') { tram.push(pts); continue }
     if (k === 'footway' || k === 'path') { if (wet(mid)) paths.push(pts); continue }

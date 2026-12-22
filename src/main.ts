@@ -13,11 +13,12 @@ import { HOURS, Sky } from './render/sky'
 import { Trees } from './render/trees'
 import { flyovers, horizon, landmarks } from './render/landmarks'
 import { RiderView } from './render/rider'
-import { Crowd } from './render/people'
-import { Mesher } from './render/mesher'
-import { Fleet, PAINTS, vehicleModels, type VType } from './render/vehicles'
+import { type Act, Crowd } from './render/people'
+import { Models, packedMaterial } from './render/models'
+import { type Look, BIKES, Fleet, PAINTS, vehicleModels, type VType } from './render/vehicles'
 import { signal, Traffic, Walkers } from './sim/traffic'
 
+const RIDERS = [0, 1, 5, 7, 9, 13] // the men in shirts and trousers
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const query = new URLSearchParams(location.search), debug = import.meta.env.DEV || query.has('debug')
@@ -36,7 +37,7 @@ async function main() {
   let ratio = Math.min(devicePixelRatio, touch ? 1.25 : 1.6); gl.setPixelRatio(ratio)
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, 0.06, 6500), aniso = Math.min(8, gl.capabilities.getMaxAnisotropy())
   const sky = new Sky(gl, scene, touch ? 1024 : 2048); sky.set(HOURS[0])
-  await breathe(); const ground = groundMaterial(aniso); say(0.2); await breathe(); const wall = facadeMaterial(aniso); say(0.34); await breathe()
+  const assets = new Models(); await assets.load(import.meta.env.BASE_URL, aniso, (d) => say(0.12 + d * 0.3)); await breathe(); const ground = groundMaterial(aniso); say(0.46); await breathe(); const wall = facadeMaterial(aniso); say(0.56); await breathe()
 
   const plain = solidMaterial(null), glow = glowTexture()
   const pool = new THREE.MeshBasicMaterial({ map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), bulb = new THREE.PointsMaterial({ map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, size: 1, fog: false })
@@ -44,13 +45,13 @@ async function main() {
   // The sign sheet needs the longest street names, which Tiles works out from the map.
   const signs = solidMaterial(null, { side: THREE.FrontSide }), tiles = new Tiles(city, ground, wall, signs, pool, bulb); signs.map = signAtlas(tiles.plates)
   const marks = landmarks(city, signs); scene.add(marks, flyovers(city, plain), horizon(city, plain), tiles.group)
-  let n = 0; const total = Object.keys(city.tiles).length; for (const _ of tiles.build()) { void _; if (++n % 24 === 0) { say(0.34 + 0.46 * (n / total)); await breathe() } }
-  const trees = new Trees(city, plain, touch ? 600 : 1100); scene.add(trees.group); say(0.86); await breathe()
+  let n = 0; const total = Object.keys(city.tiles).length; for (const _ of tiles.build()) { void _; if (++n % 24 === 0) { say(0.56 + 0.3 * (n / total)); await breathe() } }
+  const trees = new Trees(city, assets, touch ? 600 : 1100); scene.add(trees.group); say(0.9); await breathe()
 
-  const models = vehicleModels(), moving = {} as Record<VType, Fleet>, still = {} as Record<VType, Fleet>
-  for (const t of Object.keys(models) as VType[]) { moving[t] = new Fleet(models[t].geo, models[t].mat, 70); still[t] = new Fleet(models[t].geo, models[t].mat, 70); scene.add(moving[t].mesh, still[t].mesh) }
-  const crowd = new Crowd(110); scene.add(crowd.group); const traffic = new Traffic(city, touch ? 34 : 70), walkers = new Walkers(city, touch ? 70 : 190)
-  const bike = new Bike(city), rider = new RiderView(); scene.add(rider.group); const lamps = signalLamps(); scene.add(lamps.mesh); const games = cricket(city), birds = flock(); scene.add(birds.mesh); const goats = herd(city, plain); scene.add(goats.mesh); const sound = new Sound(), map = new StreetMap(city)
+  const models: Record<VType, Look> = vehicleModels(assets), moving = {} as Record<VType, Fleet>, still = {} as Record<VType, Fleet>
+  for (const t of Object.keys(models) as VType[]) { moving[t] = new Fleet(models[t], 70, plain); still[t] = new Fleet(models[t], 70, plain); scene.add(moving[t].group, still[t].group) }
+  const crowd = new Crowd(assets, 40); scene.add(crowd.group); const traffic = new Traffic(city, touch ? 34 : 70), walkers = new Walkers(city, touch ? 70 : 190)
+  const bike = new Bike(city), rider = new RiderView(); scene.add(rider.group); const lamps = signalLamps(); scene.add(lamps.mesh); const games = cricket(city), birds = flock(); scene.add(birds.mesh); const goats = herd(city, assets); scene.add(goats.group); const sound = new Sound(), map = new StreetMap(city)
   say(0.95)
 
   // A few real lights hop between the nearest street lamps after dark.
@@ -112,9 +113,9 @@ async function main() {
   }
   function draw() {
     const x = mode === 'intro' ? cam.position.x : bike.x, z = mode === 'intro' ? cam.position.z : bike.z; tiles.update(bike.x, bike.z); trees.update(x, z); sky.follow(bike.x, 0, bike.z); if (U.night.value > 0.05 || bulbs[0].intensity) relight()
-    for (const t in moving) moving[t as VType].begin(); for (const c of traffic.cars) moving[c.t].add(c.x, 0, c.z, c.h, c.t === 'car' || c.t === 'scooter' ? PAINTS[Math.floor(c.seed * PAINTS.length)] : '#ffffff'); for (const t of traffic.trams) moving.tram.add(t.x, 0.15, t.z, t.h); for (const t in moving) moving[t as VType].end()
-    if (Math.hypot(carAt.x - bike.x, carAt.y - bike.z) > 20) { carAt.set(bike.x, bike.z); for (const t in still) still[t as VType].begin(); const near = tiles.parked.map((p) => ({ p, d: Math.hypot(p.x - bike.x, p.z - bike.z) })).filter((o) => o.d < 240).sort((a, b) => a.d - b.d); for (const { p } of near) still[p.t].add(p.x, 0, p.z, p.ry, p.t === 'car' || p.t === 'scooter' ? PAINTS[Math.floor(p.s * PAINTS.length)] : '#ffffff'); for (const t in still) still[t as VType].end() }
-    crowd.begin(); for (const p of walkers.list) crowd.add(p.seed, p.x, city.height(p.x, p.z), p.z, p.h, p.ph, p.amp, Math.hypot(p.x - bike.x, p.z - bike.z) > 34); for (const c of traffic.cars) if (c.t === 'rickshaw') crowd.add(0.5, c.x + Math.sin(c.h) * 1.75, 0, c.z + Math.cos(c.h) * 1.75, c.h, clock * c.v * 3.6, Math.min(1, c.v)); else if (c.t === 'scooter') crowd.add(c.seed * 0.4, c.x - Math.sin(c.h) * 0.2, -0.12, c.z - Math.cos(c.h) * 0.2, c.h, 0, 0); games.draw(crowd, bike.x, bike.z, clock); crowd.end(); lamps.draw(city, tiles, bike.x, bike.z, clock); birds.draw(bike.x, bike.z, clock); goats.draw(bike.x, bike.z, clock)
+    for (const t in moving) moving[t as VType].begin(bike.x, bike.z); for (const c of traffic.cars) moving[c.t].add(c.x, 0, c.z, c.h, c.t === 'motorbike' ? BIKES[Math.floor(c.seed * 5)] : c.t === 'car' || c.t === 'scooter' ? PAINTS[Math.floor(c.seed * PAINTS.length)] : '#ffffff'); for (const t of traffic.trams) moving.tram.add(t.x, 0.15, t.z, t.h); for (const t in moving) moving[t as VType].end()
+    if (Math.hypot(carAt.x - bike.x, carAt.y - bike.z) > 20) { carAt.set(bike.x, bike.z); for (const t in still) still[t as VType].begin(bike.x, bike.z); const near = tiles.parked.map((p) => ({ p, d: Math.hypot(p.x - bike.x, p.z - bike.z) })).filter((o) => o.d < 240).sort((a, b) => a.d - b.d); for (const { p } of near) still[p.t].add(p.x, 0, p.z, p.ry, p.t === 'motorbike' ? BIKES[Math.floor(p.s * 5)] : p.t === 'car' || p.t === 'scooter' ? PAINTS[Math.floor(p.s * PAINTS.length)] : '#ffffff'); for (const t in still) still[t as VType].end() }
+    crowd.begin(cam.position.x, cam.position.z); for (const p of walkers.list) crowd.add(p.seed, p.x, city.height(p.x, p.z), p.z, p.h, p.idle ? clock + p.ph * 3 : p.ph, p.idle ? (p.seed < 0.5 ? 'stand' : 'wait') : 'walk'); for (const c of traffic.cars) if (c.t === 'rickshaw') crowd.add(c.seed, c.x + Math.sin(c.h) * 1.75, 0, c.z + Math.cos(c.h) * 1.75, c.h, clock * 6.6, c.v > 0.2 ? 'walk' : 'stand', 3); else if (c.t === 'scooter' || c.t === 'motorbike') crowd.add(c.seed, c.x - Math.sin(c.h) * 0.22, c.t === 'scooter' ? 0.36 : 0.3, c.z - Math.cos(c.h) * 0.22, c.h, 0, 'sit', RIDERS[Math.floor(c.seed * RIDERS.length)]); else if (c.t === 'auto' && Math.hypot(c.x - bike.x, c.z - bike.z) < 60) crowd.add(c.seed, c.x + Math.sin(c.h) * 0.25, 0.12, c.z + Math.cos(c.h) * 0.25, c.h, 0, 'sit', 1); games.draw(crowd, bike.x, bike.z, clock); crowd.end(); lamps.draw(city, tiles, bike.x, bike.z, clock); birds.draw(bike.x, bike.z, clock); goats.draw(bike.x, bike.z, clock)
     rider.update(bike, 1 / 60, clock, look.x); rider.group.visible = mode !== 'intro'
     if (mode === 'intro') { const a = calm ? 0.4 : clock * 0.014 + 0.1; cam.position.set(-760 + Math.cos(a) * 480, 235, 560 - a * 330); cam.lookAt(290, 10, -90 - a * 120) }
     else { eyes(); if (mode === 'dive') { const u = dive * dive * (3 - 2 * dive); cam.position.lerpVectors(from, eye, u); cam.position.y = from.y + (eye.y - from.y) * u + Math.sin(u * Math.PI) * 26; M.lookAt(cam.position, tmp.set(eye.x + Math.sin(bike.heading) * 18, eye.y, eye.z - Math.cos(bike.heading) * 18), cam.up); const q = new THREE.Quaternion().setFromRotationMatrix(M); cam.quaternion.slerpQuaternions(fromQ, q, Math.min(1, u * 2.2)); if (u > 0.82) cam.quaternion.slerp(eyeQ, (u - 0.82) / 0.18) } else { cam.position.copy(eye); cam.quaternion.copy(eyeQ) } }
@@ -147,14 +148,15 @@ function signalLamps() {
 /** Afternoon cricket on the Maidan. Several games at once, as is traditional. */
 function cricket(city: City) {
   const out: { x: number; z: number; s: number; r: number }[] = [], far = (x: number, z: number) => { const h = city.nearest(x, z); return !h || h.d > 45 }; for (const [x, z] of [[-10, -420], [-40, -230], [-70, 80], [-120, 260], [-60, 420], [20, -640], [-700, 500], [-600, -650]]) if (city.isGreen(x, z) && far(x, z)) for (let i = 0; i < 13; i++) { const a = i * 2.4, r = i < 2 ? 9 * (i ? 1 : -1) : 14 + (i % 4) * 7; out.push(i < 2 ? { x, z: z + r, s: 0.1 + i * 0.1, r: i ? Math.PI : 0 } : { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, s: (i * 0.037) % 0.43, r: Math.atan2(-Math.cos(a), -Math.sin(a)) }) }
-  return { draw(c: Crowd, x: number, z: number, t: number) { for (const p of out) if (Math.hypot(p.x - x, p.z - z) < 260) { const run = Math.max(0, Math.sin(t * 0.5 + p.s * 40) - 0.75) * 4; c.add(p.s, p.x + Math.sin(t * 0.6 + p.s * 30) * 1.2, 0.08, p.z, p.r, t * 8, Math.min(1, run), Math.hypot(p.x - x, p.z - z) > 34) } } }
+  return { draw(c: Crowd, x: number, z: number, t: number) { for (const p of out) if (Math.hypot(p.x - x, p.z - z) < 260) { const run = Math.max(0, Math.sin(t * 0.5 + p.s * 40) - 0.75) * 4; c.add(p.s, p.x + Math.sin(t * 0.6 + p.s * 30) * 1.2, 0.08, p.z, p.r, run > 0.4 ? t * 9 : t + p.s * 20, (run > 0.4 ? 'walk' : 'wait') as Act, [0, 1, 5, 7, 9, 13][Math.floor(p.s * 97) % 6]) } } }
 }
-/** The Maidan's lawnmowers. They shuffle off if you ride at them. */
-function herd(city: City, mat: THREE.Material) {
-  const m = new Mesher(); m.color('#ffffff').ball(0.15, 0.18, 0.34, 0, 0.52, 0, 12, 8).tube([[0, 0.58, 0.24], [0, 0.7, 0.4]], [0.1, 0.075], 8).ball(0.065, 0.075, 0.13, 0, 0.74, 0.48, 10, 6); for (const x of [-0.08, 0.08]) { for (const z of [-0.22, 0.2]) m.tube([[x, 0.45, z], [x, 0.02, z]], [0.042, 0.022], 6); m.color('#4a3d30').tube([[x * 0.5, 0.8, 0.44], [x * 0.7, 0.93, 0.36]], [0.016, 0.006], 5); m.color('#d8c8b8').ball(0.05, 0.016, 0.026, x * 1.25, 0.75, 0.42, 6, 4); m.color('#ffffff') } m.tube([[0, 0.62, -0.32], [0, 0.7, -0.38]], [0.03, 0.012], 5)
-  const at: { x: number; z: number; r: number; s: number }[] = []; for (const [cx, cz, n] of [[-640, 330, 12], [-520, 200, 9], [-120, 40, 10], [-380, -300, 9], [-90, 560, 8]]) for (let i = 0; i < n; i++) { const a = i * 2.4, r = 2 + Math.sqrt(i) * 3.4, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = city.nearest(x, z); if (city.isGreen(x, z) && (!h || h.d > h.edge.w / 2 + h.edge.walk + 1)) at.push({ x, z, r: i * 1.9, s: 0.75 + (i % 4) * 0.12 }) }
-  const mesh = new THREE.InstancedMesh(m.build(), mat, at.length), o = new THREE.Object3D(), c = new THREE.Color(); at.forEach((_, i) => mesh.setColorAt(i, c.set(['#2b2622', '#8a5f3c', '#e8e0d0', '#54402f', '#b89a78'][i % 5]))); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false
-  return { mesh, draw(x: number, z: number, t: number) { at.forEach((g, i) => { const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz); if (d < 3.5) { g.x += (dx / d) * 0.06; g.z += (dz / d) * 0.06; g.r = Math.atan2(dx, dz) } o.position.set(g.x, 0.08, g.z); o.rotation.set(Math.max(0, Math.sin(t * 0.3 + i * 2)) * 0.05, g.r + Math.sin(t * 0.2 + i) * 0.3, 0, 'YXZ'); o.scale.setScalar(g.s); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix) }); mesh.instanceMatrix.needsUpdate = true } }
+/** The Maidan's goats, who shuffle off if you ride at them, and the street dogs, who do not. */
+function herd(city: City, assets: Models) {
+  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), at: { x: number; z: number; r: number; s: number; k: number }[] = []
+  for (const [cx, cz, n] of [[-640, 330, 14], [-520, 200, 10], [-120, 40, 12], [-380, -300, 10], [-90, 560, 10], [-300, 420, 12], [-820, 560, 12]]) for (let i = 0; i < n; i++) { const a = i * 2.4, r = 2 + Math.sqrt(i) * 3.4, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = city.nearest(x, z); if (city.isGreen(x, z) && !city.blocked(x, z) && (!h || h.d > h.edge.w / 2 + h.edge.walk + 1)) at.push({ x, z, r: i * 1.9, s: 0.72 + (i % 4) * 0.1, k: i % 3 ? 0 : 1 }) }
+  city.edges.forEach((e, i) => { if (i % 5 || e.len < 40 || e.walk < 1.3) return; const p = city.at(e, e.len * 0.5), off = e.w / 2 + e.walk * 0.6; at.push({ x: p.x - p.dz * off, z: p.z + p.dx * off, r: i, s: 0.78, k: 2 }) })
+  const sets = (['goat', 'goat', 'dog'] as const).map((k, i) => { const { m, depth } = packedMaterial(assets.tex[i === 1 ? 'goat2' : k], { roughness: 0.9 }); return assets.m[k].lods.map((g, l) => { const mesh = new THREE.InstancedMesh(g, m, 60); mesh.customDepthMaterial = depth; mesh.castShadow = !l; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, c); group.add(mesh); return { mesh, n: 0 } }) })
+  return { group, draw(x: number, z: number, t: number) { for (const s of sets.flat()) s.n = 0; at.forEach((g, i) => { const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz); if (d > 190) return; if (d < 3.5 && g.k < 2) { g.x += (dx / d) * 0.06; g.z += (dz / d) * 0.06; g.r = Math.atan2(dx, dz) } const s = sets[g.k][d > 28 ? 1 : 0]; if (s.n >= 60) return; o.position.set(g.x, g.k < 2 ? 0.08 : 0.14, g.z); o.rotation.y = g.r + (g.k < 2 ? Math.sin(t * 0.2 + i) * 0.3 : 0); o.scale.setScalar(g.s); o.updateMatrix(); s.mesh.setMatrixAt(s.n, o.matrix); s.mesh.setColorAt(s.n++, c.set(['#ffffff', '#d8c0a8', '#a89080', '#ffe9d0'][i % 4])) }); for (const s of sets.flat()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } } }
 }
 /** Crows, wheeling over wherever you happen to be. */
 function flock() {

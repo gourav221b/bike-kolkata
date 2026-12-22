@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { hash } from '../core/city'
 import { Mesher } from './mesher'
 import { U } from './materials'
+import { type Clip, type Model, type Models, PEOPLE, UNPACK } from './models'
 
 // Limbs are tagged in the mesh and swung by the shader, so a crowd costs almost nothing.
 const enum L { body, legL, legR, armL, armR }
@@ -41,22 +42,42 @@ function personMaterial() {
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = patch
   return { m, depth }
 }
-const CLOTH = ['#d8d4c8', '#9fb7cc', '#b8463a', '#3d6b9e', '#e2b655', '#6f8f63', '#8f4a7a', '#f0ece0', '#46505c', '#d98a3d', '#5fa39a', '#c7647a']
-const SAREE = ['#b8232f', '#e9e2cf', '#d98b1f', '#1f6e5a', '#8a1e5c', '#2a4d9b', '#e3c23c', '#c9502b']
+const SAREE = ['#b8232f', '#e9e2cf', '#d98b1f', '#1f6e5a', '#8a1e5c', '#2a4d9b', '#e3c23c', '#c9502b'], WASH = ['#ffffff', '#ffffff', '#ffe2c4', '#cfe0f2', '#f4c9c0', '#d6e8cf', '#f3e3a8', '#b9c2cc']
+export type Act = 'walk' | 'stand' | 'wait' | 'sit'
+
+/** Walks scanned people through captured motion on the graphics chip: each copy only stores which moment of which clip it is in. */
+function posed(model: Model) {
+  const m = new THREE.MeshStandardMaterial({ map: model.map, roughness: 0.82, alphaTest: 0.35, side: THREE.DoubleSide, envMapIntensity: 0.7 })
+  const head = `#include <common>\nattribute vec4 aBone,aWeight; attribute vec3 aAnim; uniform highp sampler2D tPose;
+    mat4 boneAt(float b,float f){ int x=int(b+.5)*3,y=int(f+.5); vec4 r0=texelFetch(tPose,ivec2(x,y),0),r1=texelFetch(tPose,ivec2(x+1,y),0),r2=texelFetch(tPose,ivec2(x+2,y),0); return transpose(mat4(r0,r1,r2,vec4(0.,0.,0.,1.))); }
+    mat4 poseAt(float f){ return boneAt(aBone.x,f)*aWeight.x+boneAt(aBone.y,f)*aWeight.y+boneAt(aBone.z,f)*aWeight.z+boneAt(aBone.w,f)*aWeight.w; }`
+  const calc = 'mat4 pose=poseAt(aAnim.x)*(1.-aAnim.z)+poseAt(aAnim.y)*aAnim.z;'
+  const patch = (s: THREE.WebGLProgramParametersWithUniforms) => { s.uniforms.tPose = { value: model.pose }; s.vertexShader = s.vertexShader.replace('#include <common>', head).replace('#include <begin_vertex>', `vec3 transformed=(pose*vec4(position*${UNPACK.toFixed(5)},1.)).xyz;`).replace('void main() {', `void main() { ${calc}`) }
+  m.onBeforeCompile = (s) => { patch(s); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=mat3(pose)*normal;'); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'float cloth=step(vMapUv.x,.664)*(1.-smoothstep(.1,.3,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,.01))); diffuseColor.rgb*=mix(vec3(1.),vColor.rgb,cloth);') }
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = patch; return { m, depth }
+}
+interface Set3 { mesh: THREE.InstancedMesh; extra: THREE.InstancedBufferAttribute; n: number }
 
 export class Crowd {
-  group = new THREE.Group(); private kinds: Dress[] = ['shirt', 'lungi', 'saree', 'kurti', 'kid']; private sets: Record<string, { mesh: THREE.InstancedMesh; walk: THREE.InstancedBufferAttribute; n: number }> = {}
-  private o = new THREE.Object3D(); private c = new THREE.Color()
-  constructor(max: number) {
+  group = new THREE.Group(); private hand: Record<string, Set3> = {}; private folk: Set3[][] = []; private clips: Clip[][] = []; private o = new THREE.Object3D(); private c = new THREE.Color(); private eye = { x: 0, z: 0 }
+  constructor(models: Models, max: number) {
     const { m, depth } = personMaterial()
-    for (const far of [false, true]) for (const k of this.kinds) { const g = person(k, far ? 0.42 : 0.9), mesh = new THREE.InstancedMesh(g, m, max), walk = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); walk.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aWalk', walk); mesh.customDepthMaterial = depth; mesh.castShadow = !far; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.sets[k + (far ? '-far' : '')] = { mesh, walk, n: 0 }; this.group.add(mesh) }
+    for (const far of [false, true]) for (const k of ['saree', 'kid'] as Dress[]) this.hand[k + (far ? '-far' : '')] = this.make(person(k, far ? 0.42 : 1), m, depth, max, 'aWalk', 2, !far)
+    for (const k of PEOPLE) { const a = models.m[k], mat = posed(a); this.clips.push(a.clips!); this.folk.push(a.lods.map((g, l) => { const own = new THREE.BufferGeometry(); for (const n in g.attributes) own.setAttribute(n, g.attributes[n]); own.setIndex(g.index); return this.make(own, mat.m, mat.depth, l === 0 ? 8 : max, 'aAnim', 3, l < 2) })) }
   }
-  static dress(seed: number): Dress { return seed < 0.44 ? 'shirt' : seed < 0.56 ? 'lungi' : seed < 0.77 ? 'saree' : seed < 0.95 ? 'kurti' : 'kid' }
-  begin() { for (const k in this.sets) this.sets[k].n = 0 }
-  add(seed: number, x: number, y: number, z: number, ry: number, phase: number, amp: number, far = false) {
-    const k = Crowd.dress(seed), s = this.sets[far ? k + '-far' : k]; if (s.n >= s.mesh.instanceMatrix.count) return
-    const h = (k === 'kid' ? 0.68 : k === 'saree' || k === 'kurti' ? 0.94 : 1) * (0.95 + hash(seed * 33) * 0.1); this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.scale.set(h, h, h); this.o.updateMatrix()
-    s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n, this.c.set((k === 'saree' ? SAREE : CLOTH)[Math.floor(hash(seed * 71) * (k === 'saree' ? 8 : 12))])); s.walk.setXY(s.n, phase, amp); s.n++
+  private make(g: THREE.BufferGeometry, m: THREE.Material, depth: THREE.Material, max: number, name: string, size: number, shadow: boolean): Set3 {
+    const mesh = new THREE.InstancedMesh(g, m, max), extra = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size); extra.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, extra); mesh.customDepthMaterial = depth; mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.group.add(mesh); return { mesh, extra, n: 0 }
   }
-  end() { for (const k in this.sets) { const s = this.sets[k]; s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; s.walk.needsUpdate = true } }
+  private all() { return [...Object.values(this.hand), ...this.folk.flat()] }
+  begin(x: number, z: number) { this.eye = { x, z }; for (const s of this.all()) s.n = 0 }
+  /** phase is in radians per stride for walking, seconds for everything else. */
+  add(seed: number, x: number, y: number, z: number, ry: number, phase: number, act: Act, who = -1) {
+    const d = Math.hypot(x - this.eye.x, z - this.eye.z), r = hash(seed * 91), dress: Dress | null = who < 0 && act !== 'sit' ? (r < 0.17 ? 'saree' : r < 0.21 ? 'kid' : null) : null, put = (s: Set3, h: number, tint: string) => { this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.scale.setScalar(h); this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n, this.c.set(tint)) }
+    if (dress) { const s = this.hand[d > 26 ? dress + '-far' : dress]; if (s.n >= s.mesh.instanceMatrix.count) return; put(s, (dress === 'kid' ? 0.68 : 0.94) * (0.95 + hash(seed * 33) * 0.1), SAREE[Math.floor(hash(seed * 71) * 8)]); s.extra.setXY(s.n++, phase, act === 'walk' ? 1 : 0); return }
+    const k = who < 0 ? Math.floor(hash(seed * 17) * PEOPLE.length) : who, set = this.folk[k]; let l = d < 8 ? 0 : d < 30 ? 1 : 2; if (l === 0 && set[0].n >= set[0].mesh.instanceMatrix.count) l = 1; const s = set[l]; if (s.n >= s.mesh.instanceMatrix.count) return
+    const c = this.clips[k][act === 'walk' ? 0 : act === 'stand' ? 1 : act === 'wait' ? 2 : 3]; let f = 0
+    if (act === 'walk') f = (((phase / 6.2832) % 1) + 1) % 1 * c.n; else { const t = (phase / c.time) % 2; f = (t > 1 ? 2 - t : t) * (c.n - 1.001) }
+    const a = Math.floor(f), b = act === 'walk' ? (a + 1) % c.n : Math.min(c.n - 1, a + 1); put(s, 0.93 + hash(seed * 33) * 0.08, WASH[Math.floor(hash(seed * 71) * 8)]); s.extra.setXYZ(s.n++, c.at + a, c.at + b, f - a)
+  }
+  end() { for (const s of this.all()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (!s.n) continue; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; s.extra.needsUpdate = true } }
 }

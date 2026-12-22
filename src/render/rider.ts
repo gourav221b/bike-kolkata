@@ -26,7 +26,7 @@ export class RiderView {
   }
   ring() { this.ding = 1 }
   update(b: Bike, dt: number, t: number, look: number) {
-    this.hands.forEach((h) => { h.visible = Math.abs(look) < 1.05 })
+    this.hands.forEach((h) => { h.visible = Math.abs(look) < 0.62 })
     const v = Math.abs(b.speed), shake = b.surface === 'road' ? 0.0008 : 0.0026; this.group.position.set(b.x, b.y + (Math.sin(t * 31) + Math.sin(t * 47)) * shake * Math.min(1, v / 5), b.z); this.group.rotation.set(b.pitch, -b.heading, -b.lean, 'YXZ'); this.bars.rotation.y = -b.steer * 1.05; this.wheel.rotation.x = -b.wheel
     this.knees.forEach((k, i) => { const a = b.crank + i * Math.PI; k.position.y = Math.sin(a) * 0.075 - 0.09; k.position.z = Math.cos(a) * 0.03 + 0.05 }); this.ding = Math.max(0, this.ding - dt * 2.4); this.bell.rotation.z = 0.12 + Math.sin(this.ding * 40) * this.ding * 0.12
   }
