@@ -1,0 +1,14 @@
+[
+  {"id":"victoria","name":"Victoria Memorial","bn":"ভিক্টোরিয়া মেমোরিয়াল","lat":22.5448,"lon":88.3426,"clear":125,"find":90,"line":"White Makrana marble, a black angel on the dome, and somebody always proposing by the pond."},
+  {"id":"cathedral","name":"St Paul's Cathedral","bn":"সেন্ট পলস ক্যাথিড্রাল","lat":22.5441,"lon":88.3464,"clear":58,"find":60,"line":"The spire fell in the 1934 earthquake. They rebuilt it to a different plan and nobody complained."},
+  {"id":"planetarium","name":"Birla Planetarium","bn":"বিড়লা তারামণ্ডল","lat":22.5455,"lon":88.34665,"clear":34,"find":48,"line":"A stupa on the outside, the night sky on the inside."},
+  {"id":"museum","name":"Indian Museum","bn":"ভারতীয় জাদুঘর","lat":22.5579,"lon":88.35175,"clear":58,"find":62,"line":"Jadughar, the house of magic. There is a mummy upstairs."},
+  {"id":"minar","name":"Shaheed Minar","bn":"শহীদ মিনার","lat":22.5628,"lon":88.3496,"clear":30,"find":45,"line":"Built for a general, renamed for martyrs, surrounded by whoever has a loudspeaker today."},
+  {"id":"tower42","name":"The 42","bn":"দ্য ৪২","lat":22.5494,"lon":88.34985,"clear":32,"find":45,"line":"Sixty-odd floors, and the best view is still of the grass across the road."},
+  {"id":"parkstreet","name":"Park Street corner","bn":"পার্ক স্ট্রিট মোড়","lat":22.55425,"lon":88.35085,"clear":0,"find":38,"line":"Cake, jazz and a two-hour queue. Come back after dark in December."},
+  {"id":"newmarket","name":"New Market","bn":"নিউ মার্কেট","lat":22.5602,"lon":88.3531,"clear":52,"find":60,"line":"If it exists, a man here has it, and his cousin has it cheaper."},
+  {"id":"fort","name":"Fort William","bn":"ফোর্ট উইলিয়াম","lat":22.5545,"lon":88.3382,"clear":330,"find":350,"line":"The reason the Maidan is empty: the guns wanted a clear view."},
+  {"id":"cemetery","name":"South Park Street Cemetery","bn":"সাউথ পার্ক স্ট্রিট সমাধিক্ষেত্র","lat":22.5469,"lon":88.3596,"clear":85,"find":85,"line":"Obelisks and pyramids under the trees. Everyone here came for a short posting."},
+  {"id":"casuarina","name":"Casuarina Avenue","bn":"ক্যাসুরিনা অ্যাভিনিউ","lat":22.5505,"lon":88.3422,"clear":0,"find":45,"line":"The best shade in the city. Mind the goats."},
+  {"id":"esplanade","name":"Esplanade tram depot","bn":"এসপ্ল্যানেড ট্রাম ডিপো","lat":22.5641,"lon":88.3508,"clear":0,"find":45,"line":"Asia's oldest electric tramway is still ringing its bell at buses."}
+]

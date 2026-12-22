@@ -1,0 +1,29 @@
+{
+  "name": "bike-kolkata",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ride a bicycle through central Kolkata, in the browser.",
+  "scripts": {
+    "dev": "vite",
+    "map:fetch": "node scripts/fetch-osm.mjs",
+    "map:build": "node scripts/build-map.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "robot": "vitest run tests/robot.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-bangla": "^5.3.1",
+    "@fontsource/galada": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "clipper-lib": "^6.4.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
