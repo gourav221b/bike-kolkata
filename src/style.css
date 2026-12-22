@@ -1,0 +1,50 @@
+/* Colours come off the street: enamel nameplates, taxi yellow, letterbox red. */
+:root { --enamel: #12336e; --enamel-lit: #1d4fa3; --taxi: #f5b400; --letterbox: #c4281c; --plate: #fdfcf4; --ink: #14161a; --hand: Galada, 'Anek Bangla Variable', cursive; --sans: 'Anek Bangla Variable', system-ui, sans-serif; --edge: max(1.25rem, env(safe-area-inset-left)) }
+* { box-sizing: border-box; margin: 0 }
+html, body { height: 100%; overflow: hidden; background: #b9bfb6; color: var(--ink); font: 500 1rem/1.4 var(--sans); overscroll-behavior: none }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation }
+:focus-visible { outline: 3px solid var(--taxi); outline-offset: 3px } #view:focus { outline: 0 }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; opacity: 0; transition: opacity 1.1s } .ready #view { opacity: 1 }
+
+/* Title: painted the way a bus or a lorry is lettered here. */
+#title { position: fixed; left: var(--edge); bottom: max(2.25rem, env(safe-area-inset-bottom)); max-width: min(46rem, calc(100vw - 2.5rem)) }
+h1 { font: 400 clamp(5.4rem, 19vw, 15rem)/.86 var(--hand); color: var(--taxi); text-shadow: 1px 1px 0 var(--letterbox), 2px 2px 0 var(--letterbox), 3px 3px 0 var(--letterbox), 4px 4px 0 var(--letterbox), 5px 5px 0 var(--letterbox), 6px 6px 0 var(--letterbox), 8px 9px 0 var(--enamel) }
+h1 span { display: block } h1 .en { font-size: .36em; line-height: 1.1; color: var(--plate); padding-left: .12em; text-shadow: 1px 1px 0 var(--enamel), 2px 2px 0 var(--enamel), 3px 3px 0 var(--enamel), 4px 4px 0 var(--enamel) }
+#title p { margin: 1rem 0 1.4rem; max-width: 34ch; font-size: 1.22rem; line-height: 1.35; font-weight: 600; color: var(--plate); text-shadow: 0 1px 2px #1a2436, 0 0 18px #1a2436aa }
+#start { display: none; background: var(--letterbox); color: var(--plate); font-size: 1.32rem; font-weight: 700; padding: .72rem 1.7rem .62rem; border: 3px solid var(--plate); box-shadow: 0 0 0 3px var(--letterbox) } #start:hover { background: #a81e14 } .ready #start { display: inline-block }
+#title #status { margin: 0 0 .5rem; font-size: 1rem } .ready #status, .ready #track, .failed #track { display: none }
+#track { width: 16rem; height: 8px; background: var(--enamel); border: 2px solid var(--plate) } #progress { height: 100%; background: var(--taxi); transform: scaleX(0); transform-origin: left; transition: transform .25s }
+#credits-link { position: fixed; right: 1.25rem; bottom: max(1.25rem, env(safe-area-inset-bottom)); color: var(--plate); font-weight: 600; text-shadow: 0 1px 3px #000a }
+.riding #title, .riding #credits-link { display: none }
+
+#hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .6s; user-select: none; -webkit-user-select: none } #hud.live { opacity: 1; visibility: visible } #hud button, #stick { pointer-events: auto }
+nav { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1.25rem; display: flex; gap: 2px } nav button { background: var(--enamel); color: var(--plate); padding: .5rem .9rem .4rem; font-weight: 600 } nav button:hover { background: var(--enamel-lit) }
+
+/* Municipal nameplate, with the map hung above it. */
+#where { position: absolute; left: var(--edge); bottom: max(1.25rem, env(safe-area-inset-bottom)); width: 13.5rem; background: var(--enamel); padding: 5px; box-shadow: 0 3px 10px #0005 } #mini { display: block; width: 100%; aspect-ratio: 4/3 }
+#plate { margin-top: 5px; border: 2px solid var(--plate); padding: .5rem .5rem .36rem; text-align: center; color: var(--plate); line-height: 1.14 } #plate span { display: block } #plate-bn { font-size: 1.34rem; font-weight: 700 } #plate-bn:empty { display: none } #plate-en { font-size: 1rem; font-weight: 600 }
+
+/* The old mechanical taxi meter. */
+#meter { position: absolute; right: 1.25rem; bottom: max(1.25rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; gap: 4px; padding: 8px; background: linear-gradient(#3b3f43, #24272a); border: 2px solid #8b9092; box-shadow: 0 3px 10px #0006; color: #e6e4da }
+#meter div { background: #0d0e10; padding: .34rem .6rem .3rem; display: flex; flex-direction: column-reverse; min-width: 6.4rem } #meter .big { grid-row: span 2; min-width: 7rem } #meter dt { font-size: .84rem; line-height: 1.2; color: #c9c5b4 } #meter dd { font-size: 1.24rem; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff6d8 } #meter .big dd { font-size: 3.7rem; line-height: 1; color: var(--taxi) }
+
+#card { position: absolute; left: 50%; bottom: max(1.25rem, env(safe-area-inset-bottom)); width: min(27rem, calc(100vw - 34rem)); min-width: 17rem; transform: translate(-50%, 140%); visibility: hidden; transition: transform .45s cubic-bezier(.2, .9, .3, 1), visibility 0s .45s; background: var(--taxi); padding: .9rem 1.1rem .8rem; border-left: 8px solid var(--letterbox) } #card.up { transform: translate(-50%, 0); visibility: visible; transition-delay: 0s }
+#card strong { display: block; font-weight: 400 } #card-bn { font: 400 1.7rem/1.15 var(--hand); color: #8c1212; margin-right: .5rem } #card-en { font-weight: 700; font-size: 1.1rem } #card p { font-weight: 550; line-height: 1.34; margin-top: .1rem }
+#hints { position: absolute; left: var(--edge); top: max(1rem, env(safe-area-inset-top)); list-style: none; padding: .7rem .9rem .6rem; background: #14161ac7; color: #f5f3ea; line-height: 1.75; transition: opacity .8s } #hints.gone { opacity: 0 } kbd { font: 700 .86rem/1 var(--sans); display: inline-block; background: var(--plate); color: var(--ink); padding: .26rem .42rem .18rem; margin-right: .28rem; min-width: 1.5rem; text-align: center }
+
+#stick, #bell { display: none } .touch #hints { display: none } .touch #stick { display: grid; place-items: center; position: absolute; right: 1.25rem; bottom: 8.6rem; width: 8.4rem; height: 8.4rem; border-radius: 50%; background: #12336e80; border: 3px solid #fdfcf4b0; touch-action: none } #knob { width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--taxi); border: 3px solid var(--plate) }
+.touch #bell { display: grid; place-items: center; position: absolute; left: var(--edge); bottom: 17.6rem; width: 4.6rem; height: 4.6rem; border-radius: 50%; background: #d9b04a; border: 3px solid var(--plate); font: 400 1.4rem/1 var(--hand); color: #5a2608 }
+
+#map { margin: auto; width: min(76rem, 95vw); height: min(50rem, 92vh); border: 0; padding: 0; background: var(--plate); color: var(--ink) } #map[open] { display: grid; grid-template: auto 1fr / 1fr 19rem } #map::backdrop { background: #0a142ab3 }
+#map header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; background: var(--enamel); color: var(--plate); padding: .7rem 1.1rem } h2 { font: 400 2rem/1.1 var(--hand); color: var(--taxi) } #close-map { background: var(--plate); color: var(--enamel); font-weight: 700; padding: .5rem .9rem .4rem }
+#big { width: 100%; height: 100%; min-height: 0; background: #d9cdb2; cursor: pointer } #map > div { overflow: auto; padding: 1rem 0 } #map p { padding: 0 1.1rem .7rem; color: #45484d } #places { list-style: none; padding: 0 } #places button { display: flex; flex-direction: column; width: 100%; text-align: left; background: none; padding: .5rem 1.1rem .4rem; border-left: 6px solid transparent; line-height: 1.25 } #places button:hover, #places button:focus-visible { background: #f5b40038; border-color: var(--taxi) } #places button span:first-child { font-weight: 700 } #places button span:last-child { color: #4f535a } #places .found { border-color: var(--letterbox) }
+
+@media (max-width: 860px) {
+  #card { bottom: auto; top: 4.4rem; width: calc(100vw - 2.5rem); transform: translate(-50%, -190%) } #card.up { transform: translate(-50%, 0) } nav button { padding: .5rem .65rem .4rem; font-size: .94rem }
+  #where { width: 9.6rem } #plate-bn { font-size: 1.08rem } #plate-en { font-size: .88rem } #meter div { min-width: 5.2rem } #meter .big { min-width: 5.4rem } #meter .big dd { font-size: 2.7rem }
+  #map[open] { grid-template: auto 42% 1fr / 1fr } #hints { top: 4.4rem }
+}
+@media (max-height: 560px) { h1 { font-size: 6.4rem } #title p { margin: .5rem 0 .8rem } .touch #stick { bottom: 7.2rem } #where { width: 9rem } #mini { aspect-ratio: 2/1 } .touch #bell { bottom: 10.6rem } }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important } }
+
+.page { height: auto; overflow: auto; background: var(--plate) } .page body { overflow: visible; height: auto; background: none } .page main { max-width: 44rem; padding: 3rem 1.5rem 5rem; margin: auto } .page h1 { font-size: clamp(3.4rem, 10vw, 5.5rem); line-height: 1.05; margin: 1.2rem 0; text-shadow: 1px 1px 0 var(--letterbox), 2px 2px 0 var(--letterbox), 3px 3px 0 var(--letterbox) } .page h2 { font: 700 1.4rem/1.3 var(--sans); color: var(--enamel); margin: 2.2rem 0 .4rem } .page p, .page li { font-size: 1.1rem; line-height: 1.55; max-width: 64ch } .page a { color: var(--enamel-lit); font-weight: 600 }

@@ -1,0 +1,250 @@
+// Every surface in the city is painted here at start-up, so there are no
+// image downloads. Each sheet has a colour, a height and a glass layer.
+import * as THREE from 'three'
+
+export const BN = "'Anek Bangla Variable', sans-serif", HAND = "Galada, 'Anek Bangla Variable', cursive"
+let seed = 1
+export const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+export const reseed = (n: number) => { seed = n }
+const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)]
+
+function ctx(w: number, h: number) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  return c.getContext('2d', { willReadFrequently: true })!
+}
+/** Tileable cloudy noise, 0 to 1. */
+export function noise(n: number, cells: number, oct = 4) {
+  const out = new Float32Array(n * n); let amp = 0.5, sum = 0
+  for (let o = 0; o < oct; o++, amp *= 0.5, cells *= 2) {
+    const g = Float32Array.from({ length: cells * cells }, rnd); sum += amp
+    for (let y = 0; y < n; y++) {
+      const fy = (y / n) * cells, iy = Math.floor(fy), ty = fy - iy, sy = ty * ty * (3 - 2 * ty), r0 = (iy % cells) * cells, r1 = ((iy + 1) % cells) * cells
+      for (let x = 0; x < n; x++) {
+        const fx = (x / n) * cells, ix = Math.floor(fx), tx = fx - ix, sx = tx * tx * (3 - 2 * tx), a = ix % cells, b = (ix + 1) % cells
+        out[y * n + x] += amp * ((g[r0 + a] * (1 - sx) + g[r0 + b] * sx) * (1 - sy) + (g[r1 + a] * (1 - sx) + g[r1 + b] * sx) * sy)
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= sum
+  return out
+}
+function noiseCanvas(n: number, cells: number, map: (v: number) => [number, number, number, number]) {
+  const c = ctx(n, n), im = c.createImageData(n, n), f = noise(n, cells)
+  f.forEach((v, i) => im.data.set(map(v), i * 4)); c.putImageData(im, 0, 0); return c.canvas
+}
+
+const S = 1024, BAY = S / 4, FLOOR = S / 3 // a sheet is 4 windows wide and 3 storeys tall
+class Sheet {
+  c = ctx(S, S); h = ctx(S, S); m = ctx(S, S) // m: red = glass, green = lights up at night
+  constructor(base: string) { this.c.fillStyle = base; this.c.fillRect(0, 0, S, S); this.h.fillStyle = '#808080'; this.h.fillRect(0, 0, S, S); this.m.fillStyle = '#000'; this.m.fillRect(0, 0, S, S) }
+  rect(x: number, y: number, w: number, h: number, col: string | null, height?: number, glass = 0, light = 0) {
+    if (col) { this.c.fillStyle = col; this.c.fillRect(x, y, w, h) }
+    if (height !== undefined) { const v = Math.round(height * 255); this.h.fillStyle = `rgb(${v},${v},${v})`; this.h.fillRect(x, y, w, h) }
+    this.m.fillStyle = `rgb(${glass * 255},${light * 255},0)`; this.m.fillRect(x, y, w, h)
+  }
+  arch(x: number, y: number, w: number, col: string, height: number) {
+    for (const [c, f] of [[this.c, col], [this.h, `rgb(${height * 255},${height * 255},${height * 255})`]] as const) { c.fillStyle = f; c.beginPath(); c.ellipse(x + w / 2, y, w / 2, w * 0.42, 0, Math.PI, 0); c.fill() }
+  }
+  text(s: string, x: number, y: number, size: number, col: string, font = BN, weight = 700, max?: number) {
+    this.c.font = `${weight} ${size}px ${font}`; this.c.textAlign = 'center'; this.c.textBaseline = 'middle'; this.c.fillStyle = col; this.c.fillText(s, x, y, max)
+  }
+  grime(stain: HTMLCanvasElement, k: number) { this.c.globalAlpha = k; this.c.globalCompositeOperation = 'multiply'; this.c.drawImage(stain, 0, 0, S, S); this.c.globalAlpha = 1; this.c.globalCompositeOperation = 'source-over' }
+  drip(x: number, y: number, w: number, len: number, k: number) {
+    for (let i = 0; i < w / 5; i++) { const px = x + rnd() * w, l = len * (0.3 + rnd() * 0.7), g = this.c.createLinearGradient(0, y, 0, y + l); g.addColorStop(0, `rgba(38,34,28,${k * (0.4 + rnd() * 0.6)})`); g.addColorStop(1, 'rgba(38,34,28,0)'); this.c.fillStyle = g; this.c.fillRect(px, y, 2 + rnd() * 7, l) }
+  }
+}
+
+function shutters(s: Sheet, x: number, y: number, w: number, h: number, col: string, open: boolean) {
+  s.rect(x - 9, y - 9, w + 18, h + 18, '#e9e2d0', 0.62)
+  if (open) {
+    s.rect(x, y, w, h, '#1d2226', 0.18, 1, 1)
+    for (let i = 1; i < 4; i++) s.rect(x, y + (h * i) / 4, w, 3, '#3a3328', 0.3)
+    s.rect(x + w / 2 - 2, y, 4, h, '#3a3328', 0.3)
+    leaf(x - w * 0.42, w * 0.4); leaf(x + w * 1.02, w * 0.4)
+  } else { leaf(x, w / 2 - 2); leaf(x + w / 2 + 2, w / 2 - 2) }
+  function leaf(lx: number, lw: number) {
+    s.rect(lx, y, lw, h, col, 0.55)
+    for (let k = 0; k < 2; k++) { const y0 = y + 7 + k * (h / 2), hh = h / 2 - 13; s.rect(lx + 5, y0, lw - 10, hh, '#0003', 0.4); for (let q = 0; q < hh - 4; q += 7) { s.rect(lx + 5, y0 + q, lw - 10, 4, null, 0.6); s.c.fillStyle = 'rgba(255,255,255,.13)'; s.c.fillRect(lx + 5, y0 + q, lw - 10, 2); s.c.fillStyle = 'rgba(0,0,0,.28)'; s.c.fillRect(lx + 5, y0 + q + 4, lw - 10, 2) } }
+  }
+}
+function acUnit(s: Sheet, x: number, y: number) {
+  s.rect(x, y, 62, 44, '#d9d8d0', 0.92); s.c.fillStyle = '#8b8c88'; s.c.beginPath(); s.c.arc(x + 25, y + 22, 17, 0, 7); s.c.fill(); s.c.fillStyle = '#55585a'; s.c.beginPath(); s.c.arc(x + 25, y + 22, 5, 0, 7); s.c.fill(); s.drip(x + 5, y + 44, 40, 90, 0.35)
+}
+const eachBay = (f: (x: number, y: number, i: number, j: number) => void) => { for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) f(i * BAY, j * FLOOR, i, j) }
+
+const colonial = (wall: string, trim: string, green: string, arched: boolean) => {
+  const s = new Sheet(wall)
+  eachBay((x, y) => {
+    const w = 92, h = 196, wx = x + BAY / 2 - w / 2, wy = y + 88
+    if (arched) { s.arch(wx - 14, wy, w + 28, trim, 0.68); s.arch(wx, wy, w, '#20303a', 0.25) } else { s.rect(wx - 24, wy - 40, w + 48, 16, trim, 0.85); s.rect(wx - 14, wy - 24, w + 28, 16, trim, 0.66) }
+    shutters(s, wx, wy, w, h, green, rnd() < 0.38); s.rect(wx - 20, wy + h + 9, w + 40, 13, trim, 0.82); s.drip(wx - 14, wy + h + 22, w + 28, 60, 0.3)
+    if (rnd() < 0.2) acUnit(s, wx + 14, wy + h - 40)
+  })
+  for (let i = 0; i < 4; i++) { s.rect(i * BAY - 13, 0, 26, S, trim, 0.7); if (!i) s.rect(S - 13, 0, 13, S, trim, 0.7) }
+  for (let j = 0; j < 3; j++) { s.rect(0, j * FLOOR, S, 20, trim, 0.88); s.rect(0, j * FLOOR + 20, S, 8, trim, 0.7); s.drip(0, j * FLOOR + 28, S, 80, 0.3) }
+  return s
+}
+function deco() {
+  const s = new Sheet('#d8cfae')
+  eachBay((x, y, i) => {
+    s.rect(x, y + 60, BAY, 16, '#efe9d6', 0.95); s.rect(x, y + 76, BAY, 9, '#6d6654', 0.4)
+    if (i % 2) { s.rect(x + 34, y + 96, 188, 142, '#5a5446', 0.4); for (let k = 0; k < 4; k++) for (let q = 0; q < 3; q++) s.rect(x + 40 + k * 45, y + 102 + q * 45, 40, 40, pick(['#27343a', '#2e3d40', '#1f2a30']), 0.2, 1, 1) } else {
+      s.rect(x + 20, y + 92, 216, 226, '#35332e', 0.12); s.rect(x + 92, y + 100, 74, 214, '#3f6a56', 0.24); s.rect(x + 8, y + 214, 240, 112, '#cfc49c', 0.78)
+      for (let k = 0; k < 9; k++) s.rect(x + 22 + k * 25, y + 228, 12, 82, '#5b5443', 0.5)
+      if (rnd() < 0.7) for (let k = 0; k < 6; k++) s.rect(x + 30 + k * 33, y + 170 + rnd() * 6, 26, 52 + rnd() * 26, pick(['#b8432f', '#e8e4d8', '#2f5f96', '#d99a2b', '#6c8f4e', '#a7547c']), 0.84)
+    }
+  }); s.drip(0, 85, S, 120, 0.4); s.drip(0, FLOOR + 85, S, 120, 0.4); s.drip(0, FLOOR * 2 + 85, S, 120, 0.4)
+  return s
+}
+function flats() {
+  const s = new Sheet('#c9b8a2')
+  eachBay((x, y, i) => {
+    s.rect(x, y, BAY, 10, '#a89a86', 0.6)
+    if (i % 2 === 0) {
+      s.rect(x + 14, y + 70, 228, 246, '#2f2b27', 0.1); s.rect(x + 40, y + 96, 70, 220, '#6b4a33', 0.2); s.rect(x + 140, y + 110, 80, 90, '#222d33', 0.18, 1, 1)
+      s.rect(x + 6, y + 306, 244, 22, '#b9a78f', 0.92)
+      for (let k = 0; k <= 13; k++) s.rect(x + 14 + k * 17, y + 196, 4, 112, '#2f4a7c', 0.7); for (const q of [196, 250, 302]) s.rect(x + 12, y + q, 232, 5, '#2f4a7c', 0.74)
+      for (let k = 0; k < 5; k++) if (rnd() < 0.7) s.rect(x + 22 + k * 42, y + 150, 34, 50 + rnd() * 34, pick(['#c94f3a', '#f1ece0', '#3b6ea8', '#e0b23c', '#7a9a5c', '#8b4a78', '#2b2f3a']), 0.8)
+    } else {
+      s.rect(x + 62, y + 72, 132, 14, '#b9a78f', 0.92); s.rect(x + 70, y + 94, 116, 132, '#e6dfd0', 0.5); s.rect(x + 78, y + 102, 100, 116, '#26323a', 0.22, 1, 1)
+      for (let k = 0; k < 7; k++) s.rect(x + 80 + k * 16, y + 98, 3, 124, '#cfd2d0', 0.58); if (rnd() < 0.5) acUnit(s, x + 100, y + 240)
+    }
+  }); for (const x of [250, 770]) s.rect(x, 0, 11, S, '#5f6a60', 0.85); s.drip(0, 0, S, 230, 0.4); s.drip(0, FLOOR, S, 200, 0.4); s.drip(0, FLOOR * 2, S, 200, 0.4)
+  return s
+}
+function office() {
+  const s = new Sheet('#a9a598')
+  eachBay((x, y) => {
+    s.rect(x, y + 70, BAY, 18, '#c2beb0', 0.95); s.rect(x, y + 92, BAY, 150, '#3b4043', 0.12)
+    for (let k = 0; k < 3; k++) s.rect(x + 5 + k * 84, y + 97, 78, 140, pick(['#2a3a42', '#31444b', '#223038', '#4a5a5c']), 0.14, 1, 1)
+    s.rect(x + BAY - 12, y, 24, FLOOR, '#b6b2a4', 0.9); if (rnd() < 0.55) acUnit(s, x + 30 + rnd() * 120, y + 250)
+  }); for (let j = 0; j < 3; j++) s.drip(0, j * FLOOR + 242, S, 100, 0.35)
+  return s
+}
+function glass() {
+  const s = new Sheet('#39545e')
+  for (let j = 0; j < 9; j++) for (let i = 0; i < 12; i++) s.rect(i * (S / 12) + 3, j * (S / 9) + 3, S / 12 - 6, S / 9 - 6, `hsl(${196 + rnd() * 12} ${24 + rnd() * 10}% ${j % 3 === 2 ? 20 : 27 + rnd() * 9}%)`, 0.5, 1, j % 3 === 2 ? 0 : 1)
+  for (let i = 0; i < 12; i++) s.rect(i * (S / 12) - 3, 0, 6, S, '#a9b4b6', 0.75)
+  return s
+}
+function blank() {
+  const s = new Sheet('#b7a78f')
+  for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S, w = 40 + rnd() * 160; s.c.fillStyle = pick(['#a3593f88', '#c8bba566', '#8d827088', '#a3593f66']); s.c.beginPath(); s.c.ellipse(x, y, w / 2, w * 0.34, rnd() * 3, 0, 7); s.c.fill() }
+  eachBay((x, y, i, j) => { if ((i + j) % 3 === 0) { s.rect(x + 92, y + 110, 74, 92, '#d2c8b4', 0.56); s.rect(x + 98, y + 116, 62, 80, '#232b2f', 0.2, 1, 1); for (let k = 0; k < 4; k++) s.rect(x + 104 + k * 15, y + 116, 3, 80, '#59574f', 0.4) } })
+  s.rect(690, 0, 12, S, '#4d5550', 0.86); s.rect(200, 0, 9, S, '#6c6e66', 0.8); s.drip(0, 0, S, 340, 0.6); s.drip(0, FLOOR * 1.5, S, 300, 0.4)
+  return s
+}
+
+// Invented shops. Any likeness to a real one is a coincidence.
+const SHOPS: [string, string, string, string][] = [
+  ['মা তারা মিষ্টান্ন', 'Ma Tara Sweets', '#b3202a', '#ffe28a'], ['বসন্ত কেবিন', 'Boshonto Cabin', '#14532d', '#f8f4dc'], ['ঘোষ চশমাঘর', 'Ghosh Opticians', '#0d3b7a', '#ffffff'], ['নিউ বেঙ্গল টেলার্স', 'New Bengal Tailors', '#f0b400', '#7a1010'],
+  ['লক্ষ্মী ভাণ্ডার স্টোর্স', 'Lokkhi Stores', '#c8362b', '#ffffff'], ['দত্ত বই ঘর', 'Dutta Book House', '#f4ead2', '#1d2f63'], ['রোল কর্নার', 'Kati Roll Corner', '#e2451c', '#fff3c2'], ['সেন ফার্মেসি', 'Sen Pharmacy', '#0f7a4c', '#ffffff'],
+  ['আনন্দ ইলেকট্রিক', 'Anondo Electric', '#1a2a6c', '#ffd23f'], ['শান্তি জুয়েলার্স', 'Shanti Jewellers', '#5b0f2e', '#f3cf73'], ['চৌরঙ্গী বেকারি', 'Chowringhee Bakery', '#f6efe0', '#a3232b'], ['বিশ্বাস সাইকেল', 'Biswas Cycle Works', '#ffd400', '#10316b'],
+  ['রয়্যাল বিরিয়ানি ঘর', 'Royal-e-Biryani', '#0a5c45', '#ffd977'], ['পাল স্টুডিও', 'Paul Photo Studio', '#22252b', '#f7f7f2'], ['কমলা শাড়ি', 'Kamala Sarees', '#a8145a', '#fff0d0'], ['চা ঘর', 'Cha Ghor', '#7b3f14', '#ffe9b8'],
+]
+function shops(n: number) {
+  const s = new Sheet('#8f8370'), top = 250
+  for (let i = 0; i < 4; i++) {
+    const x = i * BAY, [bn, en, bg, fg] = SHOPS[(n * 4 + i) % SHOPS.length], shut = rnd() < 0.24
+    s.rect(x, 0, BAY, 34, '#b5a88f', 0.9); s.rect(x + 6, 40, BAY - 12, top - 58, bg, 0.9, 0, 0.8)
+    s.c.strokeStyle = fg; s.c.lineWidth = 4; s.c.strokeRect(x + 14, 48, BAY - 28, top - 74); s.text(bn, x + BAY / 2, 118, 54, fg, HAND, 400, BAY - 44); s.text(en, x + BAY / 2, 186, 30, fg, BN, 700, BAY - 44)
+    if (shut) { for (let q = top; q < S; q += 22) { s.rect(x + 12, q, BAY - 24, 15, '#6f7f8a', 0.45); s.rect(x + 12, q + 15, BAY - 24, 7, '#4b5963', 0.3) } s.rect(x + 100, S - 70, 56, 22, '#39434a', 0.5) } else {
+      s.rect(x + 12, top, BAY - 24, S - top, '#2a221b', 0.06, 0, 0.9); const g = s.c.createLinearGradient(0, top, 0, S); g.addColorStop(0, '#caa35c'); g.addColorStop(0.35, '#7d5a34'); g.addColorStop(1, '#2b1f18'); s.c.fillStyle = g; s.c.fillRect(x + 12, top, BAY - 24, S - top)
+      for (let q = 0; q < 6; q++) { const y = top + 40 + q * 78; s.rect(x + 18, y + 58, BAY - 36, 7, '#4a3524', 0.2, 0, 0.5); for (let k = 0; k < 12; k++) { const h = 20 + rnd() * 34; s.rect(x + 20 + k * 18, y + 58 - h, 15, h, `hsl(${rnd() * 360} ${40 + rnd() * 35}% ${34 + rnd() * 30}%)`, 0.16, 0, 0.6) } }
+      s.rect(x + 14, S - 250, BAY - 28, 250, pick(['#7a4b2c', '#9aa3a6', '#5d3a26']), 0.5); s.rect(x + 22, S - 236, BAY - 44, 150, '#a9bcc0', 0.4, 1, 1); for (let k = 0; k < 10; k++) s.rect(x + 28 + k * 20, S - 150 - rnd() * 30, 16, 50, `hsl(${rnd() * 60} 60% ${45 + rnd() * 25}%)`, 0.36, 0.3, 0.6)
+    }
+    s.rect(x - 9, 34, 18, S, '#a3967f', 0.86)
+  } s.rect(S - 9, 34, 9, S, '#a3967f', 0.86); s.drip(0, 0, S, 70, 0.4)
+  return s
+}
+function gates() {
+  const s = new Sheet('#c4b190'); s.rect(0, 0, S, 40, '#ddd1b5', 0.9); s.rect(0, S - 170, S, 170, '#8a4a3a', 0.6)
+  for (let i = 0; i < 4; i++) { const x = i * BAY; if (i === 1) { s.rect(x + 34, 250, 188, S, '#e3d8bd', 0.75); s.rect(x + 50, 300, 156, S, '#2f5b45', 0.3); for (let k = 0; k < 2; k++) for (let q = 0; q < 3; q++) s.rect(x + 62 + k * 72, 330 + q * 220, 60, 190, '#234936', 0.2); s.arch(x + 34, 252, 188, '#e3d8bd', 0.75) } else { shutters(s, x + 78, 330, 100, 330, '#2f5b45', rnd() < 0.4); if (i === 3) { s.rect(x + 40, 720, 92, 120, '#f4efe2', 0.52); s.rect(x + 144, 736, 80, 104, '#e2b93b', 0.52); s.text('চলো', x + 86, 780, 40, '#c1272d', HAND, 400) } } }
+  s.drip(0, 40, S, 260, 0.4); return s
+}
+function arcade() {
+  const s = new Sheet('#efe9da')
+  for (let i = 0; i < 4; i++) { const x = i * BAY; s.arch(x + 26, 330, BAY - 52, '#fffaf0', 0.8); s.arch(x + 40, 334, BAY - 80, '#3a3027', 0.05); s.rect(x + 40, 330, BAY - 80, S, '#3a3027', 0.05, 0, 0.7); const g = s.c.createLinearGradient(0, 230, 0, S); g.addColorStop(0, '#5f4a33'); g.addColorStop(1, '#2a221c'); s.c.fillStyle = g; s.c.fillRect(x + 40, 330, BAY - 80, S); s.rect(x + 84, 460, 88, 380, '#b98b4a', 0.1, 0.5, 1); s.rect(x - 18, 300, 36, S, '#f7f2e6', 0.9); s.rect(x - 26, 300, 52, 24, '#fffaf0', 0.98); s.rect(x - 26, S - 60, 52, 60, '#d8d0bd', 0.98) }
+  s.rect(S - 18, 300, 18, S, '#f7f2e6', 0.9); s.rect(0, 0, S, 46, '#fffaf0', 0.95); s.rect(0, 60, S, 10, '#d5ccb8', 0.7); s.drip(0, 46, S, 110, 0.25); return s
+}
+function roof() { const s = new Sheet('#8d857a'); s.grime(noiseCanvas(256, 6, (v) => { const g = 120 + v * 135; return [g, g * 0.97, g * 0.92, 255] }), 0.9); return s }
+
+export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14 }
+
+function normals(h: CanvasRenderingContext2D, n: number, strength: number) {
+  const t = ctx(n, n); t.drawImage(h.canvas, 0, 0, n, n); const d = t.getImageData(0, 0, n, n).data, out = new Uint8Array(n * n * 2)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const at = (a: number, b: number) => d[(((b + n) % n) * n + ((a + n) % n)) * 4] / 255, dx = (at(x - 1, y) - at(x + 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * n + x) * 2
+    out[i] = (dx / l) * 127 + 128; out[i + 1] = (-dy / l) * 127 + 128
+  }
+  return out
+}
+function arrays(sheets: Sheet[], strength: number, aniso: number) {
+  const n = 512, col = new Uint8Array(S * S * 4 * sheets.length), nm = new Uint8Array(n * n * 4 * sheets.length)
+  sheets.forEach((s, k) => {
+    col.set(s.c.getImageData(0, 0, S, S).data, k * S * S * 4)
+    const m = ctx(n, n); m.drawImage(s.m.canvas, 0, 0, n, n); const md = m.getImageData(0, 0, n, n).data, no = normals(s.h, n, strength), o = k * n * n * 4
+    for (let i = 0; i < n * n; i++) { nm[o + i * 4] = no[i * 2]; nm[o + i * 4 + 1] = no[i * 2 + 1]; nm[o + i * 4 + 2] = md[i * 4]; nm[o + i * 4 + 3] = md[i * 4 + 1] }
+  })
+  return [col, nm].map((d, i) => {
+    const t = new THREE.DataArrayTexture(d, i ? n : S, i ? n : S, sheets.length)
+    t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso
+    if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t
+  })
+}
+
+export function facades(aniso: number) {
+  reseed(11)
+  const stain = noiseCanvas(512, 5, (v) => { const g = 90 + Math.min(1, v * 1.5) * 165; return [g, g * 0.985, g * 0.95, 255] })
+  const list = [colonial('#d9b164', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof()]
+  list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : 0.75) })
+  return arrays(list, 3.2, aniso)
+}
+
+export function grounds(aniso: number) {
+  reseed(23)
+  const speck = (s: Sheet, n: number, cols: string[], r: number) => { for (let i = 0; i < n; i++) { s.c.fillStyle = pick(cols); s.c.fillRect(rnd() * S, rnd() * S, r * (0.5 + rnd()), r * (0.5 + rnd())) } }
+  const relief = (s: Sheet, cells: number) => { s.h.globalCompositeOperation = 'overlay'; s.h.drawImage(noiseCanvas(S / 2, cells, (v) => { const g = v * 255; return [g, g, g, 255] }), 0, 0, S, S); s.h.globalCompositeOperation = 'source-over' }
+  const tar = new Sheet('#6b6964'); speck(tar, 52000, ['#7d7b75', '#5a5954', '#8d8a82', '#4d4c49'], 2.6)
+  for (let i = 0; i < 7; i++) { const x = rnd() * 800, y = rnd() * 800; tar.c.fillStyle = pick(['#55534f66', '#7f7b7244', '#4a494666']); tar.c.fillRect(x, y, 90 + rnd() * 200, 60 + rnd() * 160) }
+  for (let i = 0; i < 16; i++) { let x = rnd() * S, y = rnd() * S; for (const c of [tar.c, tar.h]) { c.strokeStyle = c === tar.c ? '#3a3936aa' : '#404040'; c.lineWidth = 2 } tar.c.beginPath(); tar.h.beginPath(); tar.c.moveTo(x, y); tar.h.moveTo(x, y); let a = rnd() * 7; for (let k = 0; k < 14; k++) { a += rnd() - 0.5; x += Math.cos(a) * 18; y += Math.sin(a) * 18; tar.c.lineTo(x, y); tar.h.lineTo(x, y) } tar.c.stroke(); tar.h.stroke() }
+  relief(tar, 128); tar.grime(noiseCanvas(256, 4, (v) => { const g = 170 + v * 85; return [g, g, g * 0.98, 255] }), 0.8)
+  const pave = new Sheet('#9d9486'); const q = S / 8
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const l = 48 + rnd() * 12, tone = (i + j) % 2 ? `hsl(12 ${22 + rnd() * 8}% ${l - 6}%)` : `hsl(42 10% ${l + 4}%)`; pave.rect(i * q + 2, j * q + 2, q - 4, q - 4, tone, 0.55 + rnd() * 0.06); for (let k = 1; k < 3; k++) { pave.rect(i * q + (q * k) / 3, j * q + 2, 3, q - 4, '#0002', 0.45); pave.rect(i * q + 2, j * q + (q * k) / 3, q - 4, 3, '#0002', 0.45) } }
+  speck(pave, 9000, ['#7d756899', '#b7ae9c88', '#5f584e88'], 4); pave.grime(noiseCanvas(256, 5, (v) => { const g = 110 + Math.min(1, v * 1.4) * 145; return [g, g * 0.98, g * 0.93, 255] }), 0.8)
+  const grass = new Sheet('#77793f'); grass.c.drawImage(noiseCanvas(512, 7, (v) => [150 + v * 40, 134 + v * 30, 84, Math.max(0, Math.min(255, (v - 0.46) * 1500))]), 0, 0, S, S)
+  for (let i = 0; i < 26000; i++) { const x = rnd() * S, y = rnd() * S, l = 5 + rnd() * 11, a = rnd() * 7; grass.c.strokeStyle = `hsla(${62 + rnd() * 34} ${26 + rnd() * 24}% ${24 + rnd() * 24}% / .75)`; grass.c.lineWidth = 1.6; grass.c.beginPath(); grass.c.moveTo(x, y); grass.c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); grass.c.stroke() } relief(grass, 90)
+  const dirt = new Sheet('#93836b'); speck(dirt, 24000, ['#a3937a', '#7f705b', '#b5a68c', '#6d604e'], 5); relief(dirt, 40); dirt.grime(noiseCanvas(256, 6, (v) => { const g = 140 + v * 115; return [g, g * 0.98, g * 0.93, 255] }), 0.9)
+  return arrays([tar, pave, grass, dirt], 1.6, aniso)
+}
+
+export const SIGNS = SHOPS
+/** Hanging boards, hoardings and nameplates: a 4 by 8 grid, first cell left plain white. */
+export function signAtlas(streets: [string, string][]) {
+  const c = ctx(2048, 2048); reseed(5); c.fillStyle = '#fff'; c.fillRect(0, 0, 2048, 2048); c.textAlign = 'center'; c.textBaseline = 'middle'
+  const cell = (i: number, f: (w: number, h: number) => void) => { c.save(); c.translate((i % 4) * 512, Math.floor(i / 4) * 256); c.beginPath(); c.rect(0, 0, 512, 256); c.clip(); f(512, 256); c.restore() }
+  for (let i = 0; i < 16; i++) cell(i + 1, (w, h) => {
+    const [bn, en, bg, fg] = SHOPS[i]; c.fillStyle = bg; c.fillRect(0, 0, w, h); c.strokeStyle = fg; c.lineWidth = 7; c.strokeRect(12, 12, w - 24, h - 24)
+    c.font = `400 86px ${HAND}`; c.fillStyle = '#0006'; c.fillText(bn, w / 2 + 5, 105, w - 60); c.fillStyle = fg; c.fillText(bn, w / 2, 100, w - 60); c.font = `700 44px ${BN}`; c.fillText(en, w / 2, 192, w - 60)
+  })
+  streets.slice(0, 12).forEach(([en, bn], i) => cell(i + 17, (w, h) => {
+    c.fillStyle = '#123f8c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(14, 14, w - 28, h - 28); c.fillStyle = '#fff'
+    c.font = `600 78px ${BN}`; c.fillText(bn, w / 2, 96, w - 60); c.font = `700 50px ${BN}`; c.fillText(en, w / 2, 182, w - 60)
+  }))
+  cell(29, (w, h) => { c.fillStyle = '#f3efe2'; c.fillRect(0, 0, w, h); c.fillStyle = '#c1272d'; c.font = `400 104px ${HAND}`; c.fillText('শুভ বড়দিন', w / 2, 100, w - 40); c.fillStyle = '#14532d'; c.font = `700 46px ${BN}`; c.fillText('Merry Christmas, Park Street', w / 2, 194, w - 50) })
+  cell(30, (w, h) => { c.fillStyle = '#1b4f9c'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = `800 100px ${BN}`; c.fillText('মেট্রো', w / 2, 90, w - 60); c.font = `800 72px ${BN}`; c.fillText('METRO', w / 2, 182, w - 60) })
+  cell(31, (w, h) => { c.fillStyle = '#7b2d1c'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffe9b8'; c.font = `400 120px ${HAND}`; c.fillText('চা  ₹১০', w / 2, 128, w - 60) })
+  const t = new THREE.CanvasTexture(c.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; return t
+}
+export const signUV = (i: number) => { const x = (i % 4) / 4, y = Math.floor(i / 4) / 8, e = 0.003; return [x + e, y + 0.125 - e, x + 0.25 - e, y + e] }
+
+export function leafCard(kind: 'broad' | 'needle' | 'palm') {
+  reseed(kind.length * 7); const n = 256, c = ctx(n, n)
+  for (let i = 0; i < (kind === 'broad' ? 210 : 150); i++) {
+    const a = rnd() * 7, r = Math.sqrt(rnd()) * n * 0.4, x = n / 2 + Math.cos(a) * r, y = n / 2 + Math.sin(a) * r; c.save(); c.translate(x, y); c.rotate(rnd() * 7)
+    const l = 34 + rnd() * 36; c.fillStyle = `hsl(${78 + rnd() * 30} ${28 + rnd() * 22}% ${l}%)`
+    if (kind === 'broad') { c.beginPath(); c.ellipse(0, 0, 12 + rnd() * 6, 5 + rnd() * 3, 0, 0, 7); c.fill() } else c.fillRect(-26, -1.2, 52, 2.4)
+    c.restore()
+  }
+  const t = new THREE.CanvasTexture(c.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t
+}

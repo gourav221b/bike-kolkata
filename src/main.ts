@@ -1,0 +1,153 @@
+import '@fontsource/galada/bengali-400.css'
+import '@fontsource/galada/latin-400.css'
+import '@fontsource-variable/anek-bangla/wght.css'
+import './style.css'
+import * as THREE from 'three'
+import { City, type Place } from './core/city'
+import { Bike } from './core/bike'
+import { Sound } from './audio'
+import { StreetMap } from './ui/map'
+import { facadeMaterial, glowTexture, groundMaterial, signAtlas, solidMaterial, U } from './render/materials'
+import { Tiles } from './render/tiles'
+import { HOURS, Sky } from './render/sky'
+import { Trees } from './render/trees'
+import { horizon, landmarks } from './render/landmarks'
+import { RiderView } from './render/rider'
+import { Crowd } from './render/people'
+import { Fleet, PAINTS, vehicleModels, type VType } from './render/vehicles'
+import { signal, Traffic, Walkers } from './sim/traffic'
+
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
+const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const query = new URLSearchParams(location.search), debug = import.meta.env.DEV || query.has('debug')
+const saved = (() => { try { return new Set<string>(JSON.parse(localStorage.getItem('kolkata-found') ?? '[]')) } catch { return new Set<string>() } })()
+
+async function main() {
+  const bar = $('#progress'), say = (p: number) => { bar.style.transform = `scaleX(${p})` }
+  const canvas = $<HTMLCanvasElement>('#view')
+  let gl: THREE.WebGLRenderer
+  try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) } catch { return fail('This ride needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.') }
+  const res = await fetch('/data/city.json'); if (!res.ok) return fail('The street map did not load. Check your connection and reload the page.')
+  const city = new City(await res.json()); say(0.12)
+  await Promise.all([document.fonts.load("400 40px Galada", 'কলকাতা Kolkata'), document.fonts.load("700 40px 'Anek Bangla Variable'", 'কলকাতা Kolkata')])
+
+  gl.toneMapping = THREE.ACESFilmicToneMapping; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap
+  let ratio = Math.min(devicePixelRatio, touch ? 1.25 : 1.6); gl.setPixelRatio(ratio)
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(68, 1, 0.06, 6500), aniso = Math.min(8, gl.capabilities.getMaxAnisotropy())
+  const sky = new Sky(gl, scene, touch ? 1024 : 2048); sky.set(HOURS[0])
+  await breathe(); const ground = groundMaterial(aniso); say(0.2); await breathe(); const wall = facadeMaterial(aniso); say(0.34); await breathe()
+
+  const plain = solidMaterial(null), glow = glowTexture()
+  const pool = new THREE.MeshBasicMaterial({ map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), bulb = new THREE.PointsMaterial({ map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, size: 1, fog: false })
+  bulb.onBeforeCompile = (s) => { s.uniforms.uNight = U.night; s.uniforms.uTime = U.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSize; uniform float uNight,uTime; varying float vB;').replace('gl_PointSize = size;', 'gl_PointSize=aSize*(.25+uNight); vB=mix(.25,1.,uNight)*(aSize<1.?.75+.25*sin(uTime*2.+position.x*3.+position.y*9.):1.);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vB;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vB*1.6;') }
+  // The sign sheet needs the longest street names, which Tiles works out from the map.
+  const signs = solidMaterial(null, { side: THREE.FrontSide }), tiles = new Tiles(city, ground, wall, signs, pool, bulb); signs.map = signAtlas(tiles.plates)
+  const marks = landmarks(city, signs); scene.add(marks, horizon(city, plain), tiles.group)
+  let n = 0; const total = Object.keys(city.tiles).length; for (const _ of tiles.build()) { void _; if (++n % 24 === 0) { say(0.34 + 0.46 * (n / total)); await breathe() } }
+  const trees = new Trees(city, plain, touch ? 600 : 1100); scene.add(trees.group); say(0.86); await breathe()
+
+  const models = vehicleModels(), moving = {} as Record<VType, Fleet>, still = {} as Record<VType, Fleet>
+  for (const t of Object.keys(models) as VType[]) { moving[t] = new Fleet(models[t].geo, models[t].mat, 70); still[t] = new Fleet(models[t].geo, models[t].mat, 70); scene.add(moving[t].mesh, still[t].mesh) }
+  const crowd = new Crowd(110); scene.add(crowd.group); const traffic = new Traffic(city, touch ? 34 : 64), walkers = new Walkers(city, touch ? 60 : 130)
+  const bike = new Bike(city), rider = new RiderView(); scene.add(rider.group); const lamps = signalLamps(); scene.add(lamps.mesh); const games = cricket(city), birds = flock(); scene.add(birds.mesh); const sound = new Sound(), map = new StreetMap(city)
+  say(0.95)
+
+  // ---------- where the ride begins ----------
+  const spot = (x: number, z: number, toward?: { x: number; z: number }) => { const h = city.nearest(x, z); if (!h) return { x, z, heading: 0 }; let s = 1; if (toward) s = Math.sign(h.dx * (toward.x - h.x) + h.dz * (toward.z - h.z)) || 1; const o = Math.max(0.9, h.edge.w * 0.2); return { x: h.x + h.dz * s * o, z: h.z - h.dx * s * o, heading: Math.atan2(h.dx * s, -h.dz * s) } }
+  const park = city.places.find((p) => p.id === 'parkstreet')!, first = spot(park.x + 26, park.z + 16, { x: park.x + 200, z: park.z + 130 })
+  const go = (p: Place) => { let best = spot(p.x, p.z), bd = 1e9; for (let r = 20; r < 420; r += 20) for (let a = 0; a < 12; a++) { const x = p.x + Math.cos(a / 12 * 6.283) * r, z = p.z + Math.sin(a / 12 * 6.283) * r, h = city.nearest(x, z); if (h && h.d < 25) { const d = Math.hypot(h.x - p.x, h.z - p.z); if (d < bd && !city.blocked(h.x, h.z)) { bd = d; best = spot(h.x, h.z, p) } } } bike.place(best.x, best.z, best.heading); look.x = look.y = 0 }
+  bike.place(first.x, first.z, first.heading)
+
+  // ---------- input ----------
+  const keys = new Set<string>(), look = { x: 0, y: 0 }, pad = { on: false, x: 0, y: 0, brake: false }; let mode: 'intro' | 'dive' | 'ride' = 'intro', dive = 0, mapOpen = false, belled = 0, hour = 0
+  const ring = () => { belled = 0.8; rider.ring(); sound.bell(); hint('bell') }
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), onButton = e.target instanceof HTMLButtonElement
+    if (mode === 'intro') { if (k === 'enter' && !onButton) begin(); return }
+    if (k === 'escape' && mapOpen) return openMap(false); if (k === 'm') return openMap(!mapOpen); if (mapOpen) return
+    if (k === ' ') { if (onButton) (e.target as HTMLElement).blur(); e.preventDefault(); if (!e.repeat) ring(); return } if (k.startsWith('arrow')) e.preventDefault()
+    if (k === 't' && !e.repeat) nextHour(); if (k === 'n' && !e.repeat) mute(); if (k === 'r' && !e.repeat) { const s = spot(bike.x, bike.z); bike.place(s.x, s.z, s.heading) } keys.add(k)
+  })
+  addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear())
+  let drag: { id: number; x: number; y: number } | null = null
+  canvas.addEventListener('pointerdown', (e) => { if (mode !== 'ride') return; canvas.setPointerCapture(e.pointerId); drag = { id: e.pointerId, x: e.clientX, y: e.clientY } })
+  canvas.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; look.x = Math.max(-2.7, Math.min(2.7, look.x - (e.clientX - drag.x) * 0.0042)); look.y = Math.max(-0.9, Math.min(1.0, look.y - (e.clientY - drag.y) * 0.0034)); drag.x = e.clientX; drag.y = e.clientY })
+  for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { drag = null })
+  const stick = $('#stick'), knob = $('#knob'), setStick = (e: PointerEvent) => { const r = stick.getBoundingClientRect(); pad.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)); pad.y = Math.max(-1, Math.min(1, 1 - ((e.clientY - r.top) / r.height) * 2)); knob.style.transform = `translate(${pad.x * 34}px,${-pad.y * 34}px)` }
+  stick.addEventListener('pointerdown', (e) => { stick.setPointerCapture(e.pointerId); pad.on = true; setStick(e) }); stick.addEventListener('pointermove', (e) => { if (pad.on) setStick(e) }); for (const t of ['pointerup', 'pointercancel']) stick.addEventListener(t, () => { pad.on = false; pad.x = pad.y = 0; knob.style.transform = '' })
+
+  // ---------- interface ----------
+  const hud = $('#hud'), plateB = $('#plate-bn'), plateE = $('#plate-en'), speed = $('#speed'), km = $('#km'), count = $('#count'), card = $('#card'), mini = $<HTMLCanvasElement>('#mini'), mg = mini.getContext('2d')!, chart = $<HTMLDialogElement>('#map'), bigC = $<HTMLCanvasElement>('#big'), list = $('#places'); let hot: string | null = null, cardT = 0
+  document.body.classList.toggle('touch', touch); mini.width = 200 * Math.min(2, devicePixelRatio); mini.height = 150 * Math.min(2, devicePixelRatio)
+  const tally = () => { count.textContent = `${saved.size} of ${city.places.length}`; for (const b of list.querySelectorAll('button')) b.classList.toggle('found', saved.has(b.dataset.id!)) }
+  for (const p of city.places) { const li = document.createElement('li'), b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span'); b.dataset.id = p.id; a.textContent = p.name; c.textContent = p.bn; c.lang = 'bn'; b.append(a, c); b.onclick = () => { go(p); openMap(false) }; b.onpointerenter = b.onfocus = () => { hot = p.id; drawBig() }; li.append(b); list.append(li) } tally()
+  const drawBig = () => { const r = bigC.getBoundingClientRect(), d = devicePixelRatio; if (!r.width) return; bigC.width = r.width * d; bigC.height = r.height * d; map.big(bigC.getContext('2d')!, bike.x, bike.z, bike.heading, saved, hot) }
+  function openMap(v: boolean) { if (mode !== 'ride') return; mapOpen = v; keys.clear(); if (v) { chart.showModal(); drawBig() } else { chart.close(); canvas.focus() } }
+  chart.addEventListener('close', () => { mapOpen = false }); bigC.addEventListener('click', (e) => { const r = bigC.getBoundingClientRect(), [x, z] = map.pick(r.width, r.height, e.clientX - r.left, e.clientY - r.top), h = city.nearest(x, z); if (h && h.d < 45) { const s = spot(h.x, h.z); bike.place(s.x, s.z, s.heading); openMap(false) } })
+  const hourB = $('#hour'), soundB = $('#sound'); function nextHour() { hour = (hour + 1) % HOURS.length; setHour() } function setHour() { sky.set(HOURS[hour]); hourB.textContent = HOURS[hour].label; pool.opacity = HOURS[hour].night * 0.85; pool.visible = HOURS[hour].night > 0.05; rider.lamp.intensity = HOURS[hour].night * 16 }
+  function mute() { const v = sound.toggle(); soundB.textContent = v ? 'Sound on' : 'Sound off'; soundB.setAttribute('aria-pressed', String(v)) }
+  hourB.onclick = nextHour; soundB.onclick = mute; $('#open-map').onclick = () => openMap(true); $('#close-map').onclick = () => openMap(false); $('#bell').onclick = ring; setHour()
+  const hints = $('#hints'); let used = new Set<string>(); function hint(k: string) { if (used.has(k)) return; used.add(k); if (used.size >= 3) hints.classList.add('gone') }
+  const show = (p: Place) => { $('#card-bn').textContent = p.bn; $('#card-en').textContent = p.name; $('#card-line').textContent = p.line; card.classList.add('up'); cardT = 8 }
+  function begin() { if (mode !== 'intro') return; sound.start(); mode = 'dive'; dive = calm ? 0.999 : 0; from.copy(cam.position); fromQ.copy(cam.quaternion); document.body.classList.add('riding'); canvas.focus() }
+  $('#start').onclick = begin
+
+  // ---------- the loop ----------
+  const from = new THREE.Vector3(), fromQ = new THREE.Quaternion(), eye = new THREE.Vector3(), eyeQ = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), tmp = new THREE.Vector3(), M = new THREE.Matrix4(), carAt = new THREE.Vector2(1e9, 0); let clock = 0, acc = 0, last = performance.now(), slow = 0, frames = 0, street = '', hitCool = 0
+  const resize = () => { gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 0.8 ? 82 : 68; cam.updateProjectionMatrix(); if (mapOpen) drawBig() }; addEventListener('resize', resize); resize()
+  function eyes() { tmp.set(0, 1.6, 0.16).applyAxisAngle(new THREE.Vector3(0, 0, 1), -bike.lean * 0.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), -bike.heading); const v = Math.abs(bike.speed); eye.set(bike.x + tmp.x, bike.y + tmp.y + (calm ? 0 : Math.sin(bike.crank * 2) * 0.008 * Math.min(1, v / 3)), bike.z + tmp.z); E.set(-0.13 + look.y + bike.pitch * 0.6 - bike.bump * 0.09, -bike.heading + look.x - bike.steer * 0.12, calm ? 0 : -bike.lean * 0.5); eyeQ.setFromEuler(E) }
+  function sim(dt: number) {
+    clock += dt; U.time.value = clock; belled = Math.max(0, belled - dt); hitCool -= dt
+    const k = (...a: string[]) => a.some((q) => keys.has(q)) ? 1 : 0, riding = mode === 'ride' && !mapOpen, pedal = riding ? Math.max(k('w', 'arrowup'), pad.y > 0.12 ? pad.y : 0) : 0, brake = riding ? Math.max(k('s', 'arrowdown'), pad.y < -0.25 ? 1 : 0) : mapOpen ? 1 : 0, steer = riding ? Math.max(-1, Math.min(1, k('d', 'arrowright') - k('a', 'arrowleft') + pad.x * Math.abs(pad.x))) : 0
+    if (pedal) hint('pedal'); if (steer) hint('steer')
+    if (!mapOpen) { bike.step(dt, { pedal, brake: mapOpen ? 0 : brake, steer, sprint: !!k('shift') || pad.y > 0.92 }); const h = traffic.hit(bike); if (h && hitCool < 0) { bike.speed *= 0.25; bike.bump = Math.min(1, h / 7); hitCool = 0.7 } if (bike.bump > 0.3 && hitCool > 0.66 || bike.bump > 0.5 && hitCool < 0) { sound.thud(); hitCool = 0.65 } }
+    const f = mode === 'intro' ? { x: first.x, z: first.z } : bike; traffic.step(dt, clock, { x: f.x, z: f.z, vx: Math.sin(bike.heading) * bike.speed, vz: -Math.cos(bike.heading) * bike.speed }); walkers.step(dt, clock, f, belled > 0); for (const h of traffic.honks) sound.horn(Math.hypot(h.x - bike.x, h.z - bike.z), h.big)
+    if (!drag && Math.abs(bike.speed) > 1.5) { look.x *= 1 - Math.min(1, dt * 1.1); look.y *= 1 - Math.min(1, dt * 1.1) }
+    sound.update(dt, Math.abs(bike.speed), !pedal, bike.surface !== 'road', Math.min(1, traffic.cars.filter((c) => Math.hypot(c.x - bike.x, c.z - bike.z) < 60).length / 14))
+  }
+  function draw() {
+    const x = mode === 'intro' ? cam.position.x : bike.x, z = mode === 'intro' ? cam.position.z : bike.z; tiles.update(bike.x, bike.z); trees.update(x, z); sky.follow(bike.x, 0, bike.z)
+    for (const t in moving) moving[t as VType].begin(); for (const c of traffic.cars) moving[c.t].add(c.x, 0, c.z, c.h, c.t === 'car' || c.t === 'scooter' ? PAINTS[Math.floor(c.seed * PAINTS.length)] : '#ffffff'); for (const t of traffic.trams) moving.tram.add(t.x, 0.15, t.z, t.h); for (const t in moving) moving[t as VType].end()
+    if (Math.hypot(carAt.x - bike.x, carAt.y - bike.z) > 20) { carAt.set(bike.x, bike.z); for (const t in still) still[t as VType].begin(); const near = tiles.parked.map((p) => ({ p, d: Math.hypot(p.x - bike.x, p.z - bike.z) })).filter((o) => o.d < 240).sort((a, b) => a.d - b.d); for (const { p } of near) still[p.t].add(p.x, 0, p.z, p.ry, p.t === 'car' || p.t === 'scooter' ? PAINTS[Math.floor(p.s * PAINTS.length)] : '#ffffff'); for (const t in still) still[t as VType].end() }
+    crowd.begin(); for (const p of walkers.list) crowd.add(p.seed, p.x, city.height(p.x, p.z), p.z, p.h, p.ph, p.amp); for (const c of traffic.cars) if (c.t === 'rickshaw') crowd.add(0.5, c.x + Math.sin(c.h) * 1.75, 0, c.z + Math.cos(c.h) * 1.75, c.h, clock * c.v * 3.6, Math.min(1, c.v)); else if (c.t === 'scooter') crowd.add(c.seed * 0.4, c.x - Math.sin(c.h) * 0.2, -0.12, c.z - Math.cos(c.h) * 0.2, c.h, 0, 0); games.draw(crowd, bike.x, bike.z, clock); crowd.end(); lamps.draw(city, tiles, bike.x, bike.z, clock); birds.draw(bike.x, bike.z, clock)
+    rider.update(bike, 1 / 60, clock); rider.group.visible = mode !== 'intro'
+    if (mode === 'intro') { const a = calm ? 0.4 : clock * 0.014 + 0.1; cam.position.set(-760 + Math.cos(a) * 480, 235, 560 - a * 330); cam.lookAt(290, 10, -90 - a * 120) }
+    else { eyes(); if (mode === 'dive') { const u = dive * dive * (3 - 2 * dive); cam.position.lerpVectors(from, eye, u); cam.position.y = from.y + (eye.y - from.y) * u + Math.sin(u * Math.PI) * 26; M.lookAt(cam.position, tmp.set(eye.x + Math.sin(bike.heading) * 18, eye.y, eye.z - Math.cos(bike.heading) * 18), cam.up); const q = new THREE.Quaternion().setFromRotationMatrix(M); cam.quaternion.slerpQuaternions(fromQ, q, Math.min(1, u * 2.2)); if (u > 0.82) cam.quaternion.slerp(eyeQ, (u - 0.82) / 0.18) } else { cam.position.copy(eye); cam.quaternion.copy(eyeQ) } }
+    gl.render(scene, cam)
+  }
+  function interfaceTick(dt: number) {
+    if (mode === 'intro') return; speed.textContent = String(Math.round(Math.abs(bike.speed) * 3.6)).padStart(2, '0'); km.textContent = (bike.travelled / 1000).toFixed(2); const h = city.nearest(bike.x, bike.z), away = !h || h.d > h.edge.w / 2 + h.edge.walk + 6, name = away ? (city.isGreen(bike.x, bike.z) ? 'The Maidan' : 'Back lanes') : h.edge.name || 'Unnamed lane'
+    if (name !== street) { street = name; plateE.textContent = name; plateB.textContent = away ? (city.isGreen(bike.x, bike.z) ? 'ময়দান' : 'গলি') : h.edge.bn || '' } map.mini(mg, bike.x, bike.z, bike.heading, saved)
+    if (mode === 'ride') for (const p of city.places) if (!saved.has(p.id) && Math.hypot(p.x - bike.x, p.z - bike.z) < p.find + 22) { saved.add(p.id); try { localStorage.setItem('kolkata-found', JSON.stringify([...saved])) } catch { /* private window */ } tally(); show(p); sound.found(); break } if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('up')
+  }
+  function frame(now: number) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; let k = 0; while (acc > 1 / 60 && k++ < 6) { sim(1 / 60); acc -= 1 / 60 } if (k > 5) acc = 0
+    if (mode === 'dive') { dive = Math.min(1, dive + dt / 4.2); if (dive >= 1) { mode = 'ride'; hud.classList.add('live') } } draw(); if (++frames % 6 === 0) interfaceTick(dt * 6)
+    // Drop resolution if this machine is struggling.
+    if (mode === 'ride' && document.visibilityState === 'visible') { slow = slow * 0.97 + dt * 0.03; if (frames % 90 === 0 && slow > 1 / 38 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.85); gl.setPixelRatio(ratio); resize() } }
+  }
+  for (let i = 0; i < 30; i++) sim(1 / 30); for (let i = 0; i < 60; i++) tiles.update(bike.x, bike.z); draw(); say(1); document.body.classList.add('ready')
+  if (!query.has('still')) gl.setAnimationLoop(frame)
+  if (debug) Object.assign(window, { kolkata: { bike, city, cam, gl, scene, traffic, hours: HOURS, info: gl.info, async shot(o: { x?: number; z?: number; h?: number; hour?: number; place?: string; look?: [number, number]; cam?: number[]; steps?: number; hud?: boolean; keys?: string[] }) {
+    if (o.hour !== undefined) { hour = o.hour; setHour() } mode = o.cam ? 'intro' : 'ride'; document.body.classList.add('riding'); hud.classList.add('live'); if (o.place) go(city.places.find((p) => p.id === o.place)!); if (o.x !== undefined) { const s = spot(o.x, o.z!); bike.place(s.x, s.z, o.h ?? s.heading) } look.x = o.look?.[0] ?? 0; look.y = o.look?.[1] ?? 0; for (const q of o.keys ?? []) keys.add(q); for (let i = 0; i < (o.steps ?? 20); i++) sim(1 / 30); keys.clear(); if (o.look) { look.x = o.look[0]; look.y = o.look[1] } for (let i = 0; i < 90; i++) tiles.update(bike.x, bike.z); if (o.cam) { mode = 'ride'; draw(); const c = o.cam; cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); trees.update(c[0], c[2]); rider.group.visible = false; gl.render(scene, cam) } else draw(); interfaceTick(0.1); return { calls: gl.info.render.calls, tris: gl.info.render.triangles } } } })
+}
+function fail(text: string) { document.body.classList.add('failed'); $('#status').textContent = text }
+const breathe = () => new Promise<void>((r) => setTimeout(r))
+
+/** Red, amber and green on the nearest signal posts. */
+function signalLamps() {
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.095, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), 180), o = new THREE.Object3D(), c = new THREE.Color(); mesh.frustumCulled = false; mesh.setColorAt(0, c); let posts: { x: number; z: number; ry: number; n: number; e: number }[] | null = null
+  return { mesh, draw(city: City, tiles: Tiles, x: number, z: number, t: number) { posts ??= tiles.signals; let k = 0; for (const p of posts) { if (k > 175 || Math.hypot(p.x - x, p.z - z) > 170) continue; const s = signal(city, p.n, city.edges[p.e], t); [['stop', '#ff2a1a'], ['slow', '#ffb000'], ['go', '#22e07a']].forEach(([id, col], i) => { o.position.set(p.x + Math.sin(p.ry) * 0.12, 4.32 - i * 0.29, p.z + Math.cos(p.ry) * 0.12); o.updateMatrix(); mesh.setMatrixAt(k, o.matrix); mesh.setColorAt(k++, c.set(s === id ? col : '#1c1d1c')) }) } mesh.count = k; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true } }
+}
+/** Afternoon cricket on the Maidan. Several games at once, as is traditional. */
+function cricket(city: City) {
+  const out: { x: number; z: number; s: number; r: number }[] = [], far = (x: number, z: number) => { const h = city.nearest(x, z); return !h || h.d > 45 }; for (const [x, z] of [[-10, -420], [-40, -230], [-70, 80], [-120, 260], [-60, 420], [20, -640], [-700, 500], [-600, -650]]) if (city.isGreen(x, z) && far(x, z)) for (let i = 0; i < 13; i++) { const a = i * 2.4, r = i < 2 ? 9 * (i ? 1 : -1) : 14 + (i % 4) * 7; out.push(i < 2 ? { x, z: z + r, s: 0.1 + i * 0.1, r: i ? Math.PI : 0 } : { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, s: (i * 0.037) % 0.43, r: Math.atan2(-Math.cos(a), -Math.sin(a)) }) }
+  return { draw(c: Crowd, x: number, z: number, t: number) { for (const p of out) if (Math.hypot(p.x - x, p.z - z) < 260) { const run = Math.max(0, Math.sin(t * 0.5 + p.s * 40) - 0.75) * 4; c.add(p.s, p.x + Math.sin(t * 0.6 + p.s * 30) * 1.2, 0.08, p.z, p.r, t * 8, Math.min(1, run)) } } }
+}
+/** Crows, wheeling over wherever you happen to be. */
+function flock() {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.24, 0.05, 0, -0.2, -0.05, 0, -0.2, 0.03, 0.01, 0.1, 0.44, 0.02, -0.06, 0.03, 0.01, -0.1, -0.03, 0.01, 0.1, -0.03, 0.01, -0.1, -0.44, 0.02, -0.06], 3)); const m = new THREE.MeshBasicMaterial({ color: '#191a1d', side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { s.uniforms.uTime = U.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y+=abs(position.x)*sin(uTime*11.+instanceMatrix[3].y*9.)*.8;') }
+  const mesh = new THREE.InstancedMesh(g, m, 34), o = new THREE.Object3D(); mesh.frustumCulled = false
+  return { mesh, draw(x: number, z: number, t: number) { for (let i = 0; i < 34; i++) { const a = t * (0.16 + (i % 5) * 0.02) + i * 1.7, r = 24 + (i % 7) * 9; o.position.set(x + Math.cos(a) * r + Math.sin(i) * 26, 13 + (i % 6) * 4 + Math.sin(t * 0.7 + i) * 1.6, z + Math.sin(a) * r + Math.cos(i * 2) * 26); o.rotation.y = -a; o.updateMatrix(); mesh.setMatrixAt(i, o.matrix) } mesh.instanceMatrix.needsUpdate = true } }
+}
+main().catch((e) => { console.error(e); fail('The city could not start. Reload the page to try again.') })
