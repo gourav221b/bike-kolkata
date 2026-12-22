@@ -54,7 +54,7 @@ export function groundMaterial(aniso: number) {
         if(kd>4.5&&kd<5.5){ float worn=vn(vWp.xz*5.)*.5+vn(vWp.xz*.8+3.)*.5; tc=mix(tc,vKind.y>.5?vec3(.86,.62,.12):vec3(.83,.82,.77),smoothstep(.26,.5,worn)*.85); }
         diffuseColor.rgb=tc; vec3 gd=texture(tDat,vec3(q,lay)).rgb;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rgh;')
-      .replace('#include <normal_fragment_maps>', 'if(kd<3.5){ vec2 nn=(gd.rg*2.-1.)*(1.-far)*.8; normal=normalize(normal+(viewMatrix*vec4(nn.x,0.,nn.y,0.)).xyz); }')
+      .replace('#include <normal_fragment_maps>', 'if(kd<3.5){ vec2 nn=(gd.rg*2.-1.)*(1.-far)*(kd<.5?.22:.7); normal=normalize(normal+(viewMatrix*vec4(nn.x,0.,nn.y,0.)).xyz); }')
   }
   return m
 }

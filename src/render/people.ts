@@ -7,8 +7,9 @@ import { U } from './materials'
 const enum L { body, legL, legR, armL, armR }
 export type Dress = 'shirt' | 'lungi' | 'saree' | 'kurti' | 'kid'
 
-function person(d: Dress) {
-  const m = new Mesher(), skin = d === 'saree' ? '#8d5b3c' : '#7d4e33', hair = '#17120f', woman = d === 'saree' || d === 'kurti'
+function person(d: Dress, detail: number) {
+  const m = new Mesher(); m.detail = detail
+  const skin = d === 'saree' ? '#8d5b3c' : '#7d4e33', hair = '#17120f', woman = d === 'saree' || d === 'kurti'
   const cloth = (c = '#ffffff') => { m.color(c); tint = 1 }, plain = (c: string) => { m.color(c); tint = 0 }; let tint = 0; const tints: number[] = []
   const mark = () => { while (tints.length < m.count) tints.push(tint) }
   const limb = (l: L) => { mark(); m.glow = l }
@@ -48,12 +49,12 @@ export class Crowd {
   private o = new THREE.Object3D(); private c = new THREE.Color()
   constructor(max: number) {
     const { m, depth } = personMaterial()
-    for (const k of this.kinds) { const g = person(k), mesh = new THREE.InstancedMesh(g, m, max), walk = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); walk.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aWalk', walk); mesh.customDepthMaterial = depth; mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.sets[k] = { mesh, walk, n: 0 }; this.group.add(mesh) }
+    for (const far of [false, true]) for (const k of this.kinds) { const g = person(k, far ? 0.42 : 0.9), mesh = new THREE.InstancedMesh(g, m, max), walk = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); walk.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aWalk', walk); mesh.customDepthMaterial = depth; mesh.castShadow = !far; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.sets[k + (far ? '-far' : '')] = { mesh, walk, n: 0 }; this.group.add(mesh) }
   }
   static dress(seed: number): Dress { return seed < 0.44 ? 'shirt' : seed < 0.56 ? 'lungi' : seed < 0.77 ? 'saree' : seed < 0.95 ? 'kurti' : 'kid' }
   begin() { for (const k in this.sets) this.sets[k].n = 0 }
-  add(seed: number, x: number, y: number, z: number, ry: number, phase: number, amp: number) {
-    const k = Crowd.dress(seed), s = this.sets[k]; if (s.n >= s.mesh.instanceMatrix.count) return
+  add(seed: number, x: number, y: number, z: number, ry: number, phase: number, amp: number, far = false) {
+    const k = Crowd.dress(seed), s = this.sets[far ? k + '-far' : k]; if (s.n >= s.mesh.instanceMatrix.count) return
     const h = (k === 'kid' ? 0.68 : k === 'saree' || k === 'kurti' ? 0.94 : 1) * (0.95 + hash(seed * 33) * 0.1); this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.scale.set(h, h, h); this.o.updateMatrix()
     s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n, this.c.set((k === 'saree' ? SAREE : CLOTH)[Math.floor(hash(seed * 71) * (k === 'saree' ? 8 : 12))])); s.walk.setXY(s.n, phase, amp); s.n++
   }

@@ -41,7 +41,7 @@ nav { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1.25r
 
 @media (max-width: 860px) {
   #card { bottom: auto; top: 4.4rem; width: calc(100vw - 2.5rem); transform: translate(-50%, -190%) } #card.up { transform: translate(-50%, 0) } nav button { padding: .5rem .65rem .4rem; font-size: .94rem }
-  #where { width: 9.6rem } #plate-bn { font-size: 1.08rem } #plate-en { font-size: .88rem } #meter div { min-width: 5.2rem } #meter .big { min-width: 5.4rem } #meter .big dd { font-size: 2.7rem }
+  #where { width: 8.4rem } #plate-bn { font-size: 1.08rem } #plate-en { font-size: .88rem } #meter div { min-width: 5.2rem } #meter .big { min-width: 5.4rem } #meter .big dd { font-size: 2.7rem }
   #map[open] { grid-template: auto 42% 1fr / 1fr } #hints { top: 4.4rem }
 }
 @media (max-height: 560px) { h1 { font-size: 6.4rem } #title p { margin: .5rem 0 .8rem } .touch #stick { bottom: 7.2rem } #where { width: 9rem } #mini { aspect-ratio: 2/1 } .touch #bell { bottom: 10.6rem } }

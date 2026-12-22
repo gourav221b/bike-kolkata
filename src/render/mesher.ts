@@ -7,6 +7,8 @@ export type Col = number | string
 export class Mesher {
   pos: number[] = []; nor: number[] = []; col: number[] = []; uv: number[] = []; idx: number[] = []
   m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []
+  /** Below 1, round shapes use fewer sides. */
+  detail = 1
   glow = 0; extra: number[] = [] // per-vertex light, used after dark
   get count() { return this.pos.length / 3 }
   push(x = 0, y = 0, z = 0, ry = 0, s = 1) {
@@ -39,7 +41,7 @@ export class Mesher {
   }
   /** Turned shape: [radius, height] pairs from the bottom up. */
   lathe(prof: number[][], seg = 16, x = 0, y = 0, z = 0, flat = false) {
-    const cols = seg + 1
+    seg = Math.max(4, Math.round(seg * this.detail))
     for (let k = 0; k + 1 < prof.length; k++) {
       const [r0, y0] = prof[k], [r1, y1] = prof[k + 1]
       const pv = prof[k - 1], nx = prof[k + 2]
@@ -53,10 +55,11 @@ export class Mesher {
       }
       for (let i = 0; i < seg; i++) { const o = base + i * 2; if (r0 > 1e-4) this.idx.push(o, o + 1, o + 2); if (r1 > 1e-4) this.idx.push(o + 1, o + 3, o + 2) }
     }
-    void cols; return this
+    return this
   }
   cyl(r: number, h: number, x = 0, y = 0, z = 0, seg = 10, r2 = r) { return this.lathe([[r, 0], [r2, h], [0, h]], seg, x, y, z) }
   ball(rx: number, ry: number, rz: number, x = 0, y = 0, z = 0, seg = 12, rows = 8) {
+    seg = Math.max(4, Math.round(seg * this.detail)); rows = Math.max(3, Math.round(rows * this.detail))
     const base = this.count
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) {
       const p = (j / rows) * Math.PI, a = (i / seg) * Math.PI * 2, sx = Math.sin(p) * Math.cos(a), sy = -Math.cos(p), sz = Math.sin(p) * Math.sin(a)
@@ -67,6 +70,7 @@ export class Mesher {
   }
   /** Tube through points. */
   tube(pts: number[][], r: number | number[], seg = 8, cap = true) {
+    seg = Math.max(3, Math.round(seg * this.detail))
     const up = new THREE.Vector3(), t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), base = this.count
     a.set(0, 0, 0)
     pts.forEach((p, k) => {

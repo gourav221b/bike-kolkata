@@ -129,7 +129,7 @@ function glass() {
 }
 function blank() {
   const s = new Sheet('#b7a78f')
-  for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S, w = 40 + rnd() * 160; s.c.fillStyle = pick(['#a3593f88', '#c8bba566', '#8d827088', '#a3593f66']); s.c.beginPath(); s.c.ellipse(x, y, w / 2, w * 0.34, rnd() * 3, 0, 7); s.c.fill() }
+  for (let i = 0; i < 9; i++) { const x = rnd() * S, y = rnd() * S, w = 40 + rnd() * 120; s.c.fillStyle = pick(['#a3593f3a', '#c8bba555', '#8d827044', '#a3593f2c']); s.c.beginPath(); s.c.ellipse(x, y, w / 2, w * 0.34, rnd() * 3, 0, 7); s.c.fill() }
   eachBay((x, y, i, j) => { if ((i + j) % 3 === 0) { s.rect(x + 92, y + 110, 74, 92, '#d2c8b4', 0.56); s.rect(x + 98, y + 116, 62, 80, '#232b2f', 0.2, 1, 1); for (let k = 0; k < 4; k++) s.rect(x + 104 + k * 15, y + 116, 3, 80, '#59574f', 0.4) } })
   s.rect(690, 0, 12, S, '#4d5550', 0.86); s.rect(200, 0, 9, S, '#6c6e66', 0.8); s.drip(0, 0, S, 340, 0.6); s.drip(0, FLOOR * 1.5, S, 300, 0.4)
   return s
@@ -142,6 +142,20 @@ const SHOPS: [string, string, string, string][] = [
   ['আনন্দ ইলেকট্রিক', 'Anondo Electric', '#1a2a6c', '#ffd23f'], ['শান্তি জুয়েলার্স', 'Shanti Jewellers', '#5b0f2e', '#f3cf73'], ['চৌরঙ্গী বেকারি', 'Chowringhee Bakery', '#f6efe0', '#a3232b'], ['বিশ্বাস সাইকেল', 'Biswas Cycle Works', '#ffd400', '#10316b'],
   ['রয়্যাল বিরিয়ানি ঘর', 'Royal-e-Biryani', '#0a5c45', '#ffd977'], ['পাল স্টুডিও', 'Paul Photo Studio', '#22252b', '#f7f7f2'], ['কমলা শাড়ি', 'Kamala Sarees', '#a8145a', '#fff0d0'], ['চা ঘর', 'Cha Ghor', '#7b3f14', '#ffe9b8'],
 ]
+/** A lit, crowded little shop: shelves at the back, keeper in the middle, counter in front. */
+function interior(s: Sheet, x: number, y: number, w: number, h: number, kind: number) {
+  s.rect(x, y, w, h, '#2a221b', 0.06, 0, 0.9); const c = s.c, g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#b98f52'); g.addColorStop(0.3, '#7a5836'); g.addColorStop(1, '#241a14'); c.fillStyle = g; c.fillRect(x, y, w, h)
+  const books = kind === 5, cloth = [3, 14].includes(kind), jars = !books && !cloth, sets = [['#8c3b2a', '#c9a25a', '#d9cdb0', '#5a4632', '#a8763c'], ['#7d2f2a', '#2f4a66', '#c7b793', '#3f5a44', '#6a4a33'], ['#a8324a', '#c98a2e', '#2f5f7a', '#d8cdb8', '#6b3a66']][books ? 1 : cloth ? 2 : 0]
+  for (let q = 0; q < 6; q++) {
+    const sy = y + 62 + q * 62; let px = x + 5; c.fillStyle = 'rgba(20,12,6,.45)'; c.fillRect(x, sy - 58, w, 16)
+    while (px < x + w - 12) { const iw = books ? 5 + rnd() * 6 : cloth ? 22 + rnd() * 14 : 9 + rnd() * 11, ih = (cloth ? 30 : 24) + rnd() * 20; c.fillStyle = pick(sets); if (jars && rnd() < 0.5) { c.beginPath(); c.roundRect(px, sy - ih, iw, ih, 4); c.fill(); c.fillStyle = '#e9e0c866'; c.fillRect(px + 2, sy - ih - 3, iw - 4, 5) } else { c.fillRect(px, sy - ih, iw, ih); if (cloth) { c.fillStyle = '#0003'; for (let k = 1; k < 5; k++) c.fillRect(px, sy - (ih * k) / 5, iw, 2) } } c.fillStyle = '#fff3'; c.fillRect(px + 1, sy - ih, 2, ih); c.fillStyle = '#0004'; c.fillRect(px + iw - 2, sy - ih, 2, ih); px += iw + 1.5 }
+    c.fillStyle = '#4a3322'; c.fillRect(x, sy, w, 6); c.fillStyle = '#0006'; c.fillRect(x, sy + 6, w, 5)
+  }
+  if (rnd() < 0.75) { const kx = x + w * (0.3 + rnd() * 0.4), ky = y + h - 330; c.fillStyle = pick(['#d9d2c0', '#5f7f9c', '#8f4a3c', '#6c7d5a']); c.beginPath(); c.roundRect(kx - 38, ky + 44, 76, 150, 22); c.fill(); c.fillStyle = '#6e452e'; c.fillRect(kx - 9, ky + 26, 18, 26); c.beginPath(); c.ellipse(kx, ky + 12, 20, 25, 0, 0, 7); c.fill(); c.fillStyle = '#17110e'; c.beginPath(); c.ellipse(kx, ky + 1, 21, 17, 0, Math.PI, 0); c.fill() }
+  const cy = y + h - 215, v = c.createLinearGradient(0, cy - 80, 0, cy); s.rect(x + 2, cy, w - 4, 215, pick(['#6a452b', '#7d8689', '#54361f']), 0.5); c.fillStyle = '#c9b48a'; c.fillRect(x, cy - 6, w, 10); s.rect(x + 12, cy + 16, w - 24, 104, '#8fa3a3', 0.42, 0.6, 0.9); void v
+  for (let r = 0; r < 2; r++) for (let px = x + 18; px < x + w - 26; px += 19) { c.fillStyle = jars ? pick(['#e8c98a', '#d98e45', '#f1e6cc', '#b5652e', '#caa05a']) : pick(sets); c.beginPath(); c.ellipse(px + 8, cy + 56 + r * 48, 8, 7 + rnd() * 3, 0, 0, 7); c.fill() } c.fillStyle = '#ffffff22'; c.fillRect(x + 12, cy + 16, w - 24, 12)
+  const sh = c.createLinearGradient(0, y, 0, y + 70); sh.addColorStop(0, 'rgba(10,6,3,.7)'); sh.addColorStop(1, 'rgba(10,6,3,0)'); c.fillStyle = sh; c.fillRect(x, y, w, 70)
+}
 function shops(n: number) {
   const s = new Sheet('#8f8370'), top = 250
   for (let i = 0; i < 4; i++) {
@@ -149,9 +163,7 @@ function shops(n: number) {
     s.rect(x, 0, BAY, 34, '#b5a88f', 0.9); s.rect(x + 6, 40, BAY - 12, top - 58, bg, 0.9, 0, 0.8)
     s.c.strokeStyle = fg; s.c.lineWidth = 4; s.c.strokeRect(x + 14, 48, BAY - 28, top - 74); s.text(bn, x + BAY / 2, 118, 54, fg, HAND, 400, BAY - 44); s.text(en, x + BAY / 2, 186, 30, fg, BN, 700, BAY - 44)
     if (shut) { for (let q = top; q < S; q += 22) { s.rect(x + 12, q, BAY - 24, 15, '#6f7f8a', 0.45); s.rect(x + 12, q + 15, BAY - 24, 7, '#4b5963', 0.3) } s.rect(x + 100, S - 70, 56, 22, '#39434a', 0.5) } else {
-      s.rect(x + 12, top, BAY - 24, S - top, '#2a221b', 0.06, 0, 0.9); const g = s.c.createLinearGradient(0, top, 0, S); g.addColorStop(0, '#caa35c'); g.addColorStop(0.35, '#7d5a34'); g.addColorStop(1, '#2b1f18'); s.c.fillStyle = g; s.c.fillRect(x + 12, top, BAY - 24, S - top)
-      for (let q = 0; q < 6; q++) { const y = top + 40 + q * 78; s.rect(x + 18, y + 58, BAY - 36, 7, '#4a3524', 0.2, 0, 0.5); for (let k = 0; k < 12; k++) { const h = 20 + rnd() * 34; s.rect(x + 20 + k * 18, y + 58 - h, 15, h, `hsl(${rnd() * 360} ${40 + rnd() * 35}% ${34 + rnd() * 30}%)`, 0.16, 0, 0.6) } }
-      s.rect(x + 14, S - 250, BAY - 28, 250, pick(['#7a4b2c', '#9aa3a6', '#5d3a26']), 0.5); s.rect(x + 22, S - 236, BAY - 44, 150, '#a9bcc0', 0.4, 1, 1); for (let k = 0; k < 10; k++) s.rect(x + 28 + k * 20, S - 150 - rnd() * 30, 16, 50, `hsl(${rnd() * 60} 60% ${45 + rnd() * 25}%)`, 0.36, 0.3, 0.6)
+      interior(s, x + 12, top, BAY - 24, S - top, (n * 4 + i) % SHOPS.length)
     }
     s.rect(x - 9, 34, 18, S, '#a3967f', 0.86)
   } s.rect(S - 9, 34, 9, S, '#a3967f', 0.86); s.drip(0, 0, S, 70, 0.4)
@@ -196,7 +208,7 @@ function arrays(sheets: Sheet[], strength: number, aniso: number) {
 export function facades(aniso: number) {
   reseed(11)
   const stain = noiseCanvas(512, 5, (v) => { const g = 90 + Math.min(1, v * 1.5) * 165; return [g, g * 0.985, g * 0.95, 255] })
-  const list = [colonial('#d9b164', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof()]
+  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof()]
   list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : 0.75) })
   return arrays(list, 3.2, aniso)
 }
@@ -205,7 +217,7 @@ export function grounds(aniso: number) {
   reseed(23)
   const speck = (s: Sheet, n: number, cols: string[], r: number) => { for (let i = 0; i < n; i++) { s.c.fillStyle = pick(cols); s.c.fillRect(rnd() * S, rnd() * S, r * (0.5 + rnd()), r * (0.5 + rnd())) } }
   const relief = (s: Sheet, cells: number) => { s.h.globalCompositeOperation = 'overlay'; s.h.drawImage(noiseCanvas(S / 2, cells, (v) => { const g = v * 255; return [g, g, g, 255] }), 0, 0, S, S); s.h.globalCompositeOperation = 'source-over' }
-  const tar = new Sheet('#6b6964'); speck(tar, 52000, ['#7d7b75', '#5a5954', '#8d8a82', '#4d4c49'], 2.6)
+  const tar = new Sheet('#77736b'); speck(tar, 60000, ['#827e76', '#69665f', '#8d8a82', '#605d57'], 2)
   for (let i = 0; i < 7; i++) { const x = rnd() * 800, y = rnd() * 800; tar.c.fillStyle = pick(['#55534f66', '#7f7b7244', '#4a494666']); tar.c.fillRect(x, y, 90 + rnd() * 200, 60 + rnd() * 160) }
   for (let i = 0; i < 16; i++) { let x = rnd() * S, y = rnd() * S; for (const c of [tar.c, tar.h]) { c.strokeStyle = c === tar.c ? '#3a3936aa' : '#404040'; c.lineWidth = 2 } tar.c.beginPath(); tar.h.beginPath(); tar.c.moveTo(x, y); tar.h.moveTo(x, y); let a = rnd() * 7; for (let k = 0; k < 14; k++) { a += rnd() - 0.5; x += Math.cos(a) * 18; y += Math.sin(a) * 18; tar.c.lineTo(x, y); tar.h.lineTo(x, y) } tar.c.stroke(); tar.h.stroke() }
   relief(tar, 128); tar.grime(noiseCanvas(256, 4, (v) => { const g = 170 + v * 85; return [g, g, g * 0.98, 255] }), 0.8)

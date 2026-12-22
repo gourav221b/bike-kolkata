@@ -5,7 +5,7 @@ export interface Hour { id: string; label: string; az: number; el: number; sun: 
 export const HOURS: Hour[] = [
   { id: 'afternoon', label: 'Winter afternoon', az: 232, el: 31, sun: '#ffd9a3', power: 4.1, sky: '#a9c6e4', ground: '#8f7a5c', fill: 0.95, top: '#4f86bd', low: '#d9dcd2', fog: '#cfd2c8', dense: 0.00088, night: 0, exposure: 0.92 },
   { id: 'evening', label: 'Dusk', az: 256, el: 5.5, sun: '#ff9a55', power: 2.7, sky: '#8f93b8', ground: '#7a5a48', fill: 0.85, top: '#4a5f8e', low: '#f2b98a', fog: '#d3a78a', dense: 0.00125, night: 0.55, exposure: 0.98 },
-  { id: 'night', label: 'Night', az: 150, el: 42, sun: '#8ea6d8', power: 0.32, sky: '#33405f', ground: '#3a2c22', fill: 0.62, top: '#0a1022', low: '#3d3036', fog: '#2a2630', dense: 0.0017, night: 1, exposure: 1.12 },
+  { id: 'night', label: 'Night', az: 150, el: 42, sun: '#8ea6d8', power: 0.4, sky: '#4a567c', ground: '#5a4230', fill: 1.0, top: '#0a1022', low: '#3d3036', fog: '#2a2630', dense: 0.0017, night: 1, exposure: 1.12 },
   { id: 'morning', label: 'Misty morning', az: 118, el: 13, sun: '#ffd6a6', power: 2.5, sky: '#b9c6d2', ground: '#8d8272', fill: 1.05, top: '#93a9bd', low: '#ead9c0', fog: '#dcd2c2', dense: 0.0034, night: 0.12, exposure: 0.95 },
 ]
 
@@ -23,7 +23,7 @@ export class Sky {
       void main(){ vec3 v=normalize(d); float y=max(v.y,0.); vec3 c=mix(low,top,1.-exp(-y*3.1)); float s=max(dot(v,dir),0.);
         c+=sunC*(pow(s,6.)*.16+pow(s,64.)*.32)*(1.-night*.75)*(1.-y*.4);
         if(bare<.5){ if(v.y>.02){ vec2 q=v.xz/(v.y+.16)*1.25+uTime*.0035; float f=fbm(q*vec2(1.,1.7)); float k=smoothstep(.5,.82,f)*smoothstep(.02,.22,v.y); float lit=fbm(q*1.0+dir.xz*.22); vec3 cc=mix(low*1.04+sunC*.12,mix(low,top,.4)*.84,smoothstep(.35,.7,lit)); c=mix(c,cc*(1.-night*.5),k*.62); }
-          c+=sunC*smoothstep(.99955,.9998,s)*mix(9.,2.4,night); vec2 g=floor(v.xz/(v.y+.4)*190.); c+=step(.9975,h(g))*night*night*smoothstep(.15,.6,v.y)*h(g+3.)*.8; }
+          c+=sunC*smoothstep(.99955,.9998,s)*mix(9.,2.4,night); vec2 g=floor(v.xz/(v.y+.4)*420.); c+=step(.9988,h(g))*night*night*smoothstep(.15,.6,v.y)*h(g+3.)*.8; }
         if(v.y<0.) c=mix(low,low*.7,min(1.,-v.y*3.)); gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

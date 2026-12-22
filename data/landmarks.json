@@ -10,5 +10,5 @@
   {"id":"fort","name":"Fort William","bn":"ফোর্ট উইলিয়াম","lat":22.5545,"lon":88.3382,"clear":330,"find":350,"line":"The reason the Maidan is empty: the guns wanted a clear view."},
   {"id":"cemetery","name":"South Park Street Cemetery","bn":"সাউথ পার্ক স্ট্রিট সমাধিক্ষেত্র","lat":22.5469,"lon":88.3596,"clear":85,"find":85,"line":"Obelisks and pyramids under the trees. Everyone here came for a short posting."},
   {"id":"casuarina","name":"Casuarina Avenue","bn":"ক্যাসুরিনা অ্যাভিনিউ","lat":22.5505,"lon":88.3422,"clear":0,"find":45,"line":"The best shade in the city. Mind the goats."},
-  {"id":"esplanade","name":"Esplanade tram depot","bn":"এসপ্ল্যানেড ট্রাম ডিপো","lat":22.5641,"lon":88.3508,"clear":0,"find":45,"line":"Asia's oldest electric tramway is still ringing its bell at buses."}
+  {"id":"esplanade","name":"Esplanade tram depot","bn":"এসপ্ল্যানেড ট্রাম ডিপো","lat":22.5641,"lon":88.3508,"clear":0,"find":45,"line":"Electric trams have crossed the Maidan from here since 1902."}
 ]

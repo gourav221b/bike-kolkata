@@ -10,11 +10,12 @@ export interface Parked { t: 'taxi' | 'car' | 'rickshaw' | 'auto' | 'scooter'; x
 export interface Lights { pools: number[]; bulbs: number[]; tint: number[]; size: number[] }
 interface Tile { x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; blds: Building[]; props: Prop[]; near?: THREE.Group; nearGeo: THREE.BufferGeometry[] }
 
-const PLASTER = ['#fff3dc', '#ffe3b8', '#f7d9c8', '#e4ecd9', '#dce8ee', '#fbeed0', '#f3cfae', '#e9e4da', '#cfe0dc', '#ffd9a0']
+const PLASTER = ['#ffffff', '#fff1d8', '#ffdccb', '#dff0dc', '#d6e8f4', '#ffffff', '#f7cdb4', '#eef0f2', '#c4e0dc', '#ffe0a8', '#e8d6ee']
 
 export class Tiles {
   group = new THREE.Group(); parked: Parked[] = []; private map = new Map<string, Tile>(); private frame = 0
   plates: [string, string][] = []
+  lampPosts: { x: number; z: number }[] = []
   signals: { x: number; z: number; ry: number; n: number; e: number }[] = []
   constructor(private city: City, private ground: THREE.Material, private wall: THREE.Material, private solid: THREE.Material, private pool: THREE.Material, private bulb: THREE.Material) {
     const T = city.tile
@@ -23,7 +24,7 @@ export class Tiles {
     for (const b of city.buildings) tile(b.x, b.z).blds.push(b)
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
     this.plates = [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
-    this.furnish((p) => tile(p.x, p.z).props.push(p))
+    this.furnish((p) => { tile(p.x, p.z).props.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
   }
 
   /** Builds the always-present ground and walls, a few tiles per call. */
@@ -68,7 +69,7 @@ export class Tiles {
         const nx = (-(bz - az) / l) * flip, nz = ((bx - ax) / l) * flip, w = 0.16
         const p = [v(ax, 0, az, nx, 0, nz, 4, run), v(bx, 0, bz, nx, 0, nz, 4, run + l), v(bx, 0.17, bz, nx, 0, nz, 4, run + l), v(ax, 0.17, az, nx, 0, nz, 4, run)]
         const q = [v(ax, 0.17, az, 0, 1, 0, 4, run), v(bx, 0.17, bz, 0, 1, 0, 4, run + l), v(bx - nx * w, 0.17, bz - nz * w, 0, 1, 0, 4, run + l), v(ax - nx * w, 0.17, az - nz * w, 0, 1, 0, 4, run)]
-        for (const o of [p, q]) flip > 0 ? idx.push(o[0], o[2], o[1], o[0], o[3], o[2]) : idx.push(o[0], o[1], o[2], o[0], o[2], o[3])
+        for (const o of [p, q]) flip < 0 ? idx.push(o[0], o[2], o[1], o[0], o[3], o[2]) : idx.push(o[0], o[1], o[2], o[0], o[2], o[3])
         run += l
       }
     })
@@ -224,7 +225,7 @@ function furniture(m: Mesher, p: Prop, L: Lights, _plates: [string, string][]) {
       m.color('#3b4650').lathe([[0.2, 0], [0.2, 0.3], [0.13, 0.5], [0.1, 0.9]], 10); post(2.4, 0.1); m.color('#dfe4e4').cyl(0.085, 5.2, 0, 2.4, 0, 8, 0.055)
       m.tube([[0, 7.4, 0], [0, 7.9, -0.3], [0, 8.05, -1.1], [0, 8.0, -1.9]], 0.045, 6); m.color('#cfd4d6').box(0.34, 0.12, 0.8, 0, 7.92, -2.1); m.color('#ffd9a0'); m.glow = 5; m.box(0.26, 0.04, 0.66, 0, 7.89, -2.1); m.glow = 0
       // Trident lamps, a Kolkata fixture since 2011.
-      if (p.s > 0.3) for (const k of [-1, 0, 1]) { m.color('#1d4fa3').tube([[0, 3.9, 0], [k * 0.3, 4.1, 0], [k * 0.42, 4.5, 0]], 0.025, 5); m.color('#fff6e0'); m.glow = 3; m.ball(0.12, 0.2, 0.12, k * 0.42, 4.68, 0, 8, 6); m.glow = 0 }
+      if (p.s > 0.3) for (const k of [-1, 0, 1]) { m.color('#1d4fa3').tube([[0, 3.9, 0], [k * 0.3, 4.1, 0], [k * 0.42, 4.5, 0]], 0.025, 5); m.color('#fff0d0'); m.glow = 1.3; m.ball(0.12, 0.2, 0.12, k * 0.42, 4.68, 0, 8, 6); m.glow = 0 }
       const [x, z] = out(2.1); L.pools.push(x, z, 9.5, 0); bulb(x, 7.95, z, '#ffb765', 2.6); break
     }
     case 'pole': {

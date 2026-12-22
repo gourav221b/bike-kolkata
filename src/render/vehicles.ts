@@ -48,7 +48,7 @@ function loft(m: Mesher, d: Dim, st: St[], seg = 28) {
     const [a, b] = f === 'L' ? [fromNose, up] : f === 'Rr' ? [1 - fromNose, up] : f === 'T' ? [fromNose, 0.5 + p[0] / d.w] : [f === 'F' ? 0.5 + p[0] / d.w : 0.5 - p[0] / d.w, up]
     return [(r[0] + e(a) * r[2]) / PX, (r[1] + e(b) * r[3]) / PX]
   }
-  const face = (x: number, y: number, z: number) => Math.abs(z) > 0.72 ? (z > 0 ? 'F' : 'B') : y > 0.72 ? 'T' : x > 0 ? 'L' : 'Rr'
+  const face = (x: number, y: number, z: number) => Math.abs(z) > 0.5 && Math.abs(z) > Math.abs(x) ? (z > 0 ? 'F' : 'B') : y > 0.72 ? 'T' : x > 0 ? 'L' : 'Rr'
   m.color('#ffffff')
   for (let k = 0; k + 1 < g.length; k++) for (let i = 0; i < seg; i++) {
     const j = (i + 1) % seg, ps = [g[k][i], g[k][j], g[k + 1][j], g[k + 1][i]], ns = [nrm[k][i], nrm[k][j], nrm[k + 1][j], nrm[k + 1][i]]
@@ -61,7 +61,7 @@ function loft(m: Mesher, d: Dim, st: St[], seg = 28) {
   }
 }
 function wheels(m: Mesher, r: number, x: number, zs: number[], hub = '#c9cdce', w = 0.17) {
-  for (const z of zs) for (const s of [-1, 1]) { m.push(x * s, r, z); m.rot('z', -Math.PI / 2 * s); m.color('#17181a').lathe([[r * 0.6, w / 2], [r * 0.93, w / 2], [r, w * 0.3], [r, -w * 0.3], [r * 0.9, -w / 2]].reverse(), 18); m.color(hub).lathe([[r * 0.62, w * 0.42], [r * 0.5, w * 0.5], [r * 0.2, w * 0.62], [0, w * 0.64]], 14); m.pop() }
+  for (const z of zs) for (const s of [-1, 1]) { m.push(x * s, r, z); m.rot('z', -Math.PI / 2 * s); m.color('#17181a').lathe([[r * 0.6, w / 2], [r * 0.93, w / 2], [r, w * 0.3], [r, -w * 0.3], [r * 0.9, -w / 2]].reverse(), 18); m.color(hub).lathe([[r * 0.6, w * 0.3], [r * 0.52, w * 0.24], [r * 0.34, w * 0.3], [r * 0.3, w * 0.5], [0, w * 0.56]], 14); m.pop() }
 }
 const lampPair = (m: Mesher, x: number, y: number, z: number, r: number) => { for (const s of [-1, 1]) { m.push(x * s, y, z); m.rot('x', Math.PI / 2); m.color('#d5d8d8').lathe([[r * 1.25, -0.08], [r * 1.25, 0], [r, 0.03]], 14); m.color('#fff6dc'); m.glow = 6; m.lathe([[r, 0.02], [r * 0.6, 0.05], [0, 0.06]], 14); m.glow = 0; m.pop() } }
 const tails = (m: Mesher, x: number, y: number, z: number, w = 0.12, h = 0.16) => { m.color('#b3140f'); m.glow = 3; for (const s of [-1, 1]) m.box(w, h, 0.05, x * s, y, z); m.glow = 0 }
@@ -76,7 +76,7 @@ function sedan(taxi: boolean) {
     if (taxi) { c.fillStyle = '#1b4f9c'; c.fillRect(0, 0.56, 4.4, 0.1); text('TAXI', 1.86, 0.745, 0.13, '#1a1a1a'); text('ট্যাক্সি', 2.65, 0.745, 0.13, '#1a1a1a') }
     for (const x of [0.86, 3.4]) { c.fillStyle = '#0c0c0d'; c.beginPath(); c.arc(x, 0.32, 0.375, 0, 7); c.fill() } c.fillStyle = '#26221d66'; c.fillRect(0, 0.2, 4.4, 0.14)
   })
-  s.end('F', (c, text) => { rr(c, -0.62, 1.0, 1.24, 0.45, 0.1, glass); rr(c, -0.42, 0.42, 0.84, 0.28, 0.08, '#c9cdcc'); c.fillStyle = '#1a1c1d'; for (let i = 0; i < 9; i++) c.fillRect(-0.36 + i * 0.082, 0.45, 0.05, 0.22); text(taxi ? 'WB 04' : 'WB 02', 0, 0.33, 0.09, '#111') })
+  s.end('F', (c, text) => { rr(c, -0.6, 1.02, 1.2, 0.46, 0.09, glass); rr(c, -0.42, 0.42, 0.84, 0.28, 0.08, '#c9cdcc'); c.fillStyle = '#1a1c1d'; for (let i = 0; i < 9; i++) c.fillRect(-0.36 + i * 0.082, 0.45, 0.05, 0.22); text(taxi ? 'WB 04' : 'WB 02', 0, 0.33, 0.09, '#111') })
   s.end('B', (c, text) => { rr(c, -0.55, 1.0, 1.1, 0.4, 0.12, glass); rr(c, -0.26, 0.5, 0.52, 0.13, 0.01, taxi ? '#fff7d0' : '#fff'); text('WB 04 F', 0, 0.565, 0.1, '#111'); if (taxi) text('TAXI', 0, 0.76, 0.1, '#1a1a1a') })
   s.top((c) => { c.fillStyle = '#0003'; c.fillRect(0.5, -0.012, 0.85, 0.024) })
   loft(m, d, [{ z: -2.14, hw: 0.6, y0: 0.42, y1: 0.7 }, { z: -2.08, hw: 0.7, y0: 0.32, y1: 0.8 }, { z: -1.85, hw: 0.77, y0: 0.27, y1: 0.93 }, { z: -1.2, hw: 0.82, y0: 0.25, y1: 1.0 }, { z: 0.7, hw: 0.83, y0: 0.25, y1: 1.0 }, { z: 1.3, hw: 0.82, y0: 0.26, y1: 0.97, n: 3.4 }, { z: 1.8, hw: 0.79, y0: 0.3, y1: 0.9, n: 3 }, { z: 2.06, hw: 0.72, y0: 0.36, y1: 0.78, n: 3 }, { z: 2.13, hw: 0.6, y0: 0.42, y1: 0.7, n: 3 }])

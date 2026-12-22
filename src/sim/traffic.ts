@@ -22,16 +22,17 @@ export class Traffic {
   private offset(e: Edge, lane: number) { const { U, n } = this.lanes(e); return e.oneway ? 0 : ((Math.min(lane, n - 1) + 0.5) * U) / n }
   /** Point on an edge, driving on the left. */
   private spot(e: Edge, dir: number, s: number, off: number) { const p = this.c.at(e, dir > 0 ? s : e.len - s), dx = p.dx * dir, dz = p.dz * dir; return { x: p.x + dz * off, z: p.z - dx * off, dx, dz } }
+  private near: Edge[] = []; private scan = 0
   private spawn(px: number, pz: number, near: number) {
-    const c = this.c; for (let k = 0; k < 14; k++) {
-      const e = c.edges[Math.floor(this.R() * c.edges.length)]; if (e.len < 30 || this.R() > e.w / 18) continue; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
-      if (d < near || d > 430 || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
+    for (let k = 0; k < 14; k++) {
+      const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e || e.len < 30 || this.R() > e.w / 18) continue; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
+      if (d < near || d > 330 || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
       const r = this.R(), t: VType = e.w > 10 && r < 0.13 ? 'bus' : r < 0.5 ? 'taxi' : r < 0.7 ? 'car' : r < 0.85 ? 'auto' : e.w < 12 && r < 0.9 ? 'rickshaw' : 'scooter'
       this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'bus' ? 7.5 : t === 'auto' ? 7 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, z: p.z, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0 }); return
     }
   }
   step(dt: number, time: number, me: { x: number; z: number; vx: number; vz: number }) {
-    const c = this.c; this.honks.length = 0; this.cars = this.cars.filter((o) => Math.hypot(o.x - me.x, o.z - me.z) < 470); for (let k = 0; k < 4 && this.cars.length < this.max; k++) this.spawn(me.x, me.z, time < 2 ? 25 : 150)
+    const c = this.c; this.honks.length = 0; if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 300) } this.cars = this.cars.filter((o) => Math.hypot(o.x - me.x, o.z - me.z) < 360); for (let k = 0; k < 4 && this.cars.length < this.max; k++) this.spawn(me.x, me.z, time < 2 ? 25 : 120)
     for (const o of this.cars) {
       const L = VLEN[o.t] / 2, fx = Math.sin(o.h), fz = Math.cos(o.h); let want = o.top, node = o.dir > 0 ? o.e.b : o.e.a; const stopAt = o.e.len - Math.max(c.nodeR[node] + 4, 5)
       if (!o.turn) { const sg = signal(c, node, o.e, time), gap = stopAt - o.s - L; if (sg === 'stop' || (sg === 'slow' && gap > 7)) { if (gap > -1.5 && gap < 26) want = Math.min(want, Math.max(0, gap - 0.4) * 0.65) } else if (gap < 16) want = Math.min(want, 4.6) } else want = Math.min(want, 4.8)
@@ -64,12 +65,12 @@ export class Traffic {
 
 interface Ped { e: Edge; side: number; s: number; dir: number; o: number; v: number; ph: number; x: number; z: number; h: number; seed: number; idle: boolean; amp: number; to: null | [number, number]; dodge: number }
 export class Walkers {
-  list: Ped[] = []; private q = 9; private R = () => hash(this.q++ * 3.77)
+  list: Ped[] = []; private near: Edge[] = []; private scan = 0; private q = 9; private R = () => hash(this.q++ * 3.77)
   constructor(private c: City, private max: number) {}
   private place(p: Ped) { const a = this.c.at(p.e, p.s), off = p.e.w / 2 + p.o; return [a.x - a.dz * off * p.side, a.z + a.dx * off * p.side, Math.atan2(a.dx * p.dir, a.dz * p.dir)] as const }
   step(dt: number, time: number, me: { x: number; z: number }, belled: boolean) {
-    const c = this.c; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 135)
-    for (let k = 0; k < 10 && this.list.length < this.max; k++) { const e = c.edges[Math.floor(this.R() * c.edges.length)], s = 4 + this.R() * (e.len - 8), at = c.at(e, s), d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 125 || (time > 2 && d < 60) || e.walk < 0.9) continue; const p: Ped = { e, s, side: this.R() < 0.5 ? 1 : -1, dir: this.R() < 0.5 ? 1 : -1, o: 0.4 + this.R() * (e.walk - 0.7), v: 0.9 + this.R() * 0.6, ph: this.R() * 6, x: 0, z: 0, h: 0, seed: this.R(), idle: this.R() < 0.24, amp: 1, to: null, dodge: 0 };[p.x, p.z, p.h] = this.place(p); if (p.idle) p.h += this.R() * 5; this.list.push(p) }
+    const c = this.c; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 125); if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 105) }
+    for (let k = 0; k < 10 && this.list.length < this.max; k++) { const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e) break; const s = 4 + this.R() * (e.len - 8), at = c.at(e, s), d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 118 || (time > 2 && d < 55) || e.walk < 0.9 || (e.walk < 3 && this.R() < 0.35)) continue; const p: Ped = { e, s, side: this.R() < 0.5 ? 1 : -1, dir: this.R() < 0.5 ? 1 : -1, o: 0.4 + this.R() * (e.walk - 0.7), v: 0.9 + this.R() * 0.6, ph: this.R() * 6, x: 0, z: 0, h: 0, seed: this.R(), idle: this.R() < 0.24, amp: 1, to: null, dodge: 0 };[p.x, p.z, p.h] = this.place(p); if (p.idle) p.h += this.R() * 5; this.list.push(p) }
     for (const p of this.list) {
       p.amp += ((p.idle ? 0 : 1) - p.amp) * Math.min(1, dt * 6); const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < (belled ? 9 : 2.6)) p.dodge = Math.min(1.1, p.dodge + dt * 2.6); else p.dodge = Math.max(0, p.dodge - dt * 0.8)
       if (!p.idle) { p.ph += dt * p.v * 4.7; if (p.to) { const dx = p.to[0] - p.x, dz = p.to[1] - p.z, l = Math.hypot(dx, dz); if (l < 0.3) p.to = null; else { p.x += (dx / l) * Math.min(l, p.v * 1.15 * dt); p.z += (dz / l) * Math.min(l, p.v * 1.15 * dt); p.h = Math.atan2(dx, dz) } } else {

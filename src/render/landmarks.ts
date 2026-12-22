@@ -57,8 +57,8 @@ export function landmarks(city: City, solid: THREE.Material) {
 
   // Tram rails, and the wire above them.
   const r = new Mesher(); for (const line of city.tram) for (let i = 0; i + 3 < line.length; i += 2) {
-    const [ax, az, bx, bz] = line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), a = Math.atan2(bx - ax, bz - az); if (l < 0.5) continue; r.push((ax + bx) / 2, 0, (az + bz) / 2, a); r.color('#7c6f5e').box(2.7, 0.1, l + 0.4, 0, 0.02); r.color('#8f8b85'); for (const s of [-1, 1]) r.box(0.07, 0.05, l + 0.2, s * 0.72, 0.12); r.color('#26282a').box(0.025, 0.025, l, 0, 5.4)
-    for (let k = -l / 2 + 6; k < l / 2; k += 32) r.color('#6d7a80').box(0.14, 6.2, 0.14, 2.6, 0, k).box(3, 0.07, 0.07, 1.3, 5.7, k); r.pop()
+    const [ax, az, bx, bz] = line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), a = Math.atan2(bx - ax, bz - az); if (l < 0.5) continue; r.push((ax + bx) / 2, 0, (az + bz) / 2, a); const onRoad = (x: number, z: number) => { const h = city.nearest(x, z); return !!h && h.d < h.edge.w / 2 + h.edge.walk + 1 }; for (let k = -l / 2 + 1; k < l / 2; k += 2) if (!onRoad((ax + bx) / 2 + Math.sin(a) * k, (az + bz) / 2 + Math.cos(a) * k)) r.color('#7c6f5e').box(2.7, 0.1, 2.02, 0, 0.02, k); r.color('#8f8b85'); for (const s of [-1, 1]) r.box(0.07, 0.17, l + 0.2, s * 0.72, 0.0); r.color('#26282a').box(0.025, 0.025, l, 0, 5.4)
+    for (let k = -l / 2 + 6; k < l / 2; k += 32) if (!onRoad((ax + bx) / 2 + Math.sin(a) * k + Math.cos(a) * 2.6, (az + bz) / 2 + Math.cos(a) * k - Math.sin(a) * 2.6)) r.color('#6d7a80').box(0.14, 6.2, 0.14, 2.6, 0, k).box(3, 0.07, 0.07, 1.3, 5.7, k); r.pop()
   }
   const rail = new THREE.Mesh(r.build(), solid); rail.receiveShadow = rail.castShadow = true; g.add(rail)
   return g

@@ -111,6 +111,11 @@ export class City {
     return out
   }
 
+  /** Streets with any part within r metres, wide ones first in the running. */
+  around(x: number, z: number, r: number) {
+    return this.edges.filter((e) => { for (let s = 0; s < e.len; s += 25) { const p = this.at(e, s); if (Math.hypot(p.x - x, p.z - z) < r) return true } return false })
+  }
+
   /** Pushes a circle out of walls. Returns true if it touched one. */
   push(p: { x: number; z: number }, r: number) {
     let touched = false

@@ -4,7 +4,7 @@ import { Mesher } from './mesher'
 
 /** What you see looking down: a black roadster, rod brakes, a brass-domed bell and your own two hands. */
 export class RiderView {
-  group = new THREE.Group(); private bars = new THREE.Group(); private bell: THREE.Object3D; private wheel: THREE.Mesh; private ding = 0; private knees: THREE.Mesh[] = []
+  group = new THREE.Group(); private bars = new THREE.Group(); private bell: THREE.Object3D; private wheel: THREE.Mesh; private ding = 0; private knees: THREE.Mesh[] = []; private hands: THREE.Mesh[] = []
   lamp = new THREE.SpotLight('#ffe2b0', 0, 34, 0.5, 0.7, 1.4)
   constructor() {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05, envMapIntensity: 1 }), chrome = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.92, envMapIntensity: 1.5 }), cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })
@@ -15,17 +15,18 @@ export class RiderView {
     const g = new Mesher(); g.color('#171717'); for (const s of [-1, 1]) g.tube([[s * 0.287, 0.075, 0.15], [s * 0.291, 0.069, 0.22], [s * 0.293, 0.063, 0.29]], [0.0165, 0.018, 0.0175], 12); g.color('#101113').tube([[0, -0.6, 0.18], [0, -0.16, 0.045]], 0.019, 10); g.push(0, -0.04, -0.13); g.rot('x', Math.PI / 2); g.lathe([[0, -0.1], [0.035, -0.085], [0.052, -0.04], [0.056, 0]].reverse(), 18); g.pop(); g.color('#cfa23a').box(0.05, 0.03, 0.002, 0, -0.105, 0.052); add(g, mat, this.bars)
     // Headlamp rim faces forward; the bell sits by the left thumb.
     const bl = new Mesher(); bl.color('#f0d9a0').lathe([[0.029, 0], [0.0285, 0.007], [0.025, 0.016], [0.015, 0.024], [0.004, 0.027], [0.004, 0.031], [0, 0.032]], 24); bl.color('#d7dada').lathe([[0.02, -0.014], [0.026, -0.002]], 18).box(0.036, 0.004, 0.009, 0.03, -0.007, 0.012); this.bell = new THREE.Group(); add(bl, chrome, this.bell); this.bell.position.set(-0.172, 0.098, -0.034); this.bell.rotation.set(0.25, 0, 0.12); this.bars.add(this.bell)
-    for (const s of [-1, 1]) add(hand(s), cloth, this.bars)
+    for (const s of [-1, 1]) this.hands.push(add(hand(s), cloth, this.bars))
     // Front wheel, mudguard and the brass badge.
     const f = new Mesher(), arc = (r: number, a0: number, a1: number, n: number) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [0, Math.sin(a) * r, -Math.cos(a) * r] }); f.push(0, -0.77, -0.34); f.color('#121315'); for (const x of [-0.018, -0.006, 0.006, 0.018]) f.tube(arc(0.375, -0.25, 2.5, 26).map(([, y, z]) => [x, y - Math.abs(x) * 0.35, z]), 0.0085, 6); f.color('#e9e3cf').tube(arc(0.386, -0.25, 2.5, 26), 0.0035, 5); f.pop(); for (const s of [-1, 1]) f.color('#121315').tube([[s * 0.035, -0.3, -0.05], [s * 0.05, -0.5, -0.16], [s * 0.055, -0.77, -0.34]], 0.012, 8); add(f, mat, this.bars)
     const w = new Mesher(); w.color('#1a1b1c').tube(Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * 6.2832; return [0, Math.sin(a) * 0.335, Math.cos(a) * 0.335] }), 0.019, 8, false); w.color('#d8dbdb').tube(Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * 6.2832; return [0, Math.sin(a) * 0.31, Math.cos(a) * 0.31] }), 0.009, 6, false); w.color('#b9bdbd'); for (let i = 0; i < 32; i++) { const a = (i / 32) * 6.2832; w.tube([[i % 2 ? 0.018 : -0.018, 0, 0], [0, Math.sin(a) * 0.31, Math.cos(a) * 0.31]], 0.0013, 3, false) } this.wheel = add(w, mat, this.bars); this.wheel.position.set(0, -0.77, -0.34)
-    this.bars.position.set(0, 1.08, -0.5); this.group.add(this.bars)
+    this.bars.position.set(0, 1.17, -0.74); this.group.add(this.bars)
     const t = new Mesher(); t.color('#101113').tube([[0, 0.86, -0.42], [0, 0.84, 0.12]], 0.0165, 10).tube([[0, 0.7, -0.4], [0, 0.32, 0.0]], 0.019, 10); t.color('#d9b04a').box(0.034, 0.004, 0.22, 0, 0.862, -0.16); add(t, mat, this.group)
     for (const s of [-1, 1]) { const k = new Mesher(); k.color('#5b6472').tube([[s * 0.1, 0.92, 0.26], [s * 0.12, 0.88, 0.02], [s * 0.12, 0.84, -0.16]], [0.092, 0.08, 0.066], 14); k.color('#535c69').ball(0.068, 0.07, 0.07, s * 0.12, 0.835, -0.17, 14, 9); k.tube([[s * 0.12, 0.83, -0.17], [s * 0.12, 0.42, -0.06]], [0.063, 0.052], 12); this.knees.push(add(k, cloth, this.group)) }
     this.lamp.position.set(0, -0.02, -0.2); this.lamp.target.position.set(0, -1.1, -9); this.bars.add(this.lamp, this.lamp.target)
   }
   ring() { this.ding = 1 }
-  update(b: Bike, dt: number, t: number) {
+  update(b: Bike, dt: number, t: number, look: number) {
+    this.hands.forEach((h) => { h.visible = Math.abs(look) < 1.05 })
     const v = Math.abs(b.speed), shake = b.surface === 'road' ? 0.0008 : 0.0026; this.group.position.set(b.x, b.y + (Math.sin(t * 31) + Math.sin(t * 47)) * shake * Math.min(1, v / 5), b.z); this.group.rotation.set(b.pitch, -b.heading, -b.lean, 'YXZ'); this.bars.rotation.y = -b.steer * 1.05; this.wheel.rotation.x = -b.wheel
     this.knees.forEach((k, i) => { const a = b.crank + i * Math.PI; k.position.y = Math.sin(a) * 0.075 - 0.09; k.position.z = Math.cos(a) * 0.03 + 0.05 }); this.ding = Math.max(0, this.ding - dt * 2.4); this.bell.rotation.z = 0.12 + Math.sin(this.ding * 40) * this.ding * 0.12
   }
