@@ -12,6 +12,13 @@ interface Tile { x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; 
 
 const PLASTER = ['#ffffff', '#fff1d8', '#ffdccb', '#dff0dc', '#d6e8f4', '#ffffff', '#f7cdb4', '#eef0f2', '#c4e0dc', '#ffe0a8', '#e8d6ee']
 
+interface Own { layer: keyof typeof LAYER; upper?: keyof typeof LAYER; base: 'shops' | 'arcade' | 'gates'; tint: string; trim: string; rail?: boolean; balcony?: boolean; ends?: boolean }
+const OWN: Record<string, Own> = {
+  park: { layer: 'park', base: 'shops', tint: '#ffffff', trim: '#efe6d0', rail: true }, metropolitan: { layer: 'metropolitan', base: 'shops', tint: '#ffffff', trim: '#f4eedd', rail: true },
+  queens: { layer: 'queens', base: 'shops', tint: '#ffffff', trim: '#cbc6b7', rail: true, balcony: true }, stephen: { layer: 'stephen', upper: 'stephenTop', base: 'shops', tint: '#ffffff', trim: '#a99f88', balcony: true },
+  asiatic: { layer: 'asiatic', base: 'gates', tint: '#fff4dc', trim: '#a5503a', rail: true }, society: { layer: 'society', base: 'gates', tint: '#f2efe6', trim: '#7c4632' }, tata: { layer: 'tata', base: 'arcade', tint: '#e6e1d4', trim: '#c9c3b3', ends: true },
+}
+
 export class Tiles {
   group = new THREE.Group(); parked: Parked[] = []; private map = new Map<string, Tile>(); private frame = 0
   plates: [string, string][] = []
@@ -90,22 +97,25 @@ export class Tiles {
     t.ground = new THREE.Mesh(g, this.ground); t.ground.receiveShadow = true; t.ground.matrixAutoUpdate = false; this.group.add(t.ground)
   }
 
+  /** The few buildings drawn after photographs. */
+  private own(b: Building) { return b.style ? OWN[b.style] : undefined }
   /** What a building looks like, the same every time it is asked. */
   private look(b: Building) {
     const s = b.seed, floors = Math.max(1, Math.round((b.h - 0.7) / 3.5)), park = Math.abs(b.x - 150) < 160 && b.z > -1400
+    const own = this.own(b); if (own) return { floors, layer: LAYER[own.layer], tint: own.tint, base: own.base === 'shops' ? LAYER.shops + Math.floor(hash(s * 57) * 4) : LAYER[own.base] }
     let layer = floors > 7 ? (s < 0.42 ? LAYER.glass : LAYER.office) : floors > 4 ? [LAYER.office, LAYER.deco, LAYER.flats, LAYER.white][Math.floor(s * 4)] : [LAYER.ochre, LAYER.white, LAYER.brick, LAYER.deco, LAYER.flats, LAYER.ochre, LAYER.white][Math.floor(s * 7)]
     if (park && floors < 5 && s > 0.5) layer = LAYER.white
     if (b.style) layer = LAYER[b.style as 'white']
     return { floors, layer, tint: PLASTER[Math.floor(hash(s * 91) * PLASTER.length)], base: b.style === 'white' ? LAYER.arcade : s < 0.78 ? LAYER.shops + Math.floor(hash(s * 57) * 4) : s < 0.87 && b.r > 11 ? LAYER.arcade : LAYER.gates }
   }
   private walls(b: Building, f: (x: number, z: number, nx: number, nz: number, len: number, face: 0 | 1 | 2, i: number) => void) {
-    const p = b.pts
+    const p = b.pts, own = this.own(b)
     for (let i = 0; i < p.length; i += 2) {
       const j = (i + 2) % p.length, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], len = Math.hypot(dx, dz); if (len < 0.3) continue
       const nx = dz / len, nz = -dx / len, x = (p[i] + p[j]) / 2, z = (p[i + 1] + p[j + 1]) / 2, h = this.city.nearest(x + nx * 2, z + nz * 2)
       // 2: on the pavement, so a shopfront. 1: open air, so windows. 0: hard against a neighbour.
       const shut = [1.2, 3.2].some((d) => this.city.blocked(x + nx * d, z + nz * d)), street = !!h && h.d < h.edge.w / 2 + h.edge.walk + 7 && (h.x - x) * nx + (h.z - z) * nz > 0
-      f(x, z, nx, nz, len, shut || len < 3 ? 0 : street && len > 4 ? 2 : 1, i)
+      f(x, z, nx, nz, len, shut || (len < 3 && !own) ? 0 : street && len > 4 ? 2 : 1, i)
     }
   }
   private makeWalls(t: Tile) {
@@ -117,9 +127,15 @@ export class Tiles {
       face.push(u0, v0, layer, u1, v0, layer, u1, v1, layer, u0, v1, layer); idx.push(i, i + 1, i + 2, i, i + 2, i + 3)
     }
     for (const b of t.blds) {
-      const L = this.look(b), top = 4.2 + (L.floors - 1) * 3.5, par = top + 0.85, big = L.floors > 7
+      const L = this.look(b), top = 4.2 + (L.floors - 1) * 3.5, par = top + 0.85, big = L.floors > 7, own = this.own(b); let run = 0
       this.walls(b, (x, z, nx, nz, len, open, i) => {
         const front = open > 0; c.set(L.layer === LAYER.glass ? '#ffffff' : L.tint)
+        if (own && front) { // windows carry on round a curved corner
+          const curve = len < 5, u = curve ? run : 0, w = curve ? len / 12.8 : Math.max(1, Math.round(len / 3.2)) / 4, low = own.upper ? Math.min(L.floors - 1, 3) : L.floors - 1, end = own.ends && len < 24; run = curve ? run + w : 0
+          quad(x, z, nx, nz, len, 0, 4.2, u, u + w, 1, 0, L.base); quad(x, z, nx, nz, len, 4.2, 4.2 + low * 3.5, u, u + w, 0, -low / 3, end ? LAYER.roof : L.layer)
+          if (own.upper && L.floors - 1 > low) quad(x, z, nx, nz, len, 4.2 + low * 3.5, top, u, u + w, 0, -(L.floors - 1 - low) / 3, LAYER[own.upper])
+          quad(x, z, nx, nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof); quad(x - nx * 0.22, z - nz * 0.22, -nx, -nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof); return
+        }
         const bays = Math.max(1, Math.round(len / 3.2)), off = Math.floor(hash(b.seed * 77 + i) * 4) / 4, lay = front || big ? L.layer : LAYER.blank
         if (front) { const o = Math.floor(hash(b.seed * 31 + i) * 4) / 4; quad(x, z, nx, nz, len, 0, 4.2, o, o + bays / 4, 1, 0, open === 1 ? (L.base === LAYER.arcade ? LAYER.arcade : LAYER.gates) : big ? LAYER.arcade : L.base) } else quad(x, z, nx, nz, len, 0, 4.2, off, off + bays / 4, 0, -0.4, LAYER.blank)
         if (L.floors > 1) quad(x, z, nx, nz, len, 4.2, top, off, off + bays / 4, 0, -(L.floors - 1) / 3, lay)
@@ -148,13 +164,18 @@ export class Tiles {
     t.near = g; this.group.add(g)
   }
   private dress(m: Mesher, b: Building, L: Lights) {
-    const K = this.look(b), top = 4.2 + (K.floors - 1) * 3.5, old = K.layer <= LAYER.brick, trim = K.layer === LAYER.brick ? '#e6dcc4' : old ? '#ece3cd' : '#c5bba8'
+    const K = this.look(b), top = 4.2 + (K.floors - 1) * 3.5, old = K.layer <= LAYER.brick, own = this.own(b), trim = own ? own.trim : K.layer === LAYER.brick ? '#e6dcc4' : old ? '#ece3cd' : '#c5bba8'
     this.walls(b, (x, z, nx, nz, len, face, i) => {
       if (!face) return
       const s = hash(b.seed * 113 + i), n = Math.max(1, Math.round(len / 3.2)), bay = len / n
       m.push(x, 0, z, Math.atan2(nx, nz)); m.glow = 0
       m.color(trim); m.box(len + 0.3, 0.22, 0.5, 0, top - 0.1, 0.2).box(len + 0.2, 0.16, 0.34, 0, top - 0.32, 0.13); m.box(len, 0.2, 0.36, 0, 4.08, 0.14)
       if (old && K.floors > 1) { for (let k = 0; k <= n * 2; k++) m.box(0.16, 0.26, 0.3, -len / 2 + (k * len) / (n * 2), top - 0.58, 0.12) }
+      if (own) {
+        m.box(len + 0.5, 0.18, 0.75, 0, top + 0.02, 0.3); if (own.rail) { m.box(len + 0.1, 0.12, 0.3, 0, top + 0.95, 0.12); for (let k = 0; k <= len / 0.34; k++) m.box(0.13, 0.75, 0.13, -len / 2 + k * 0.34, top + 0.2, 0.12); for (let k = 0; k <= n; k++) m.box(0.42, 1.0, 0.4, -len / 2 + k * bay, top + 0.2, 0.12).ball(0.17, 0.2, 0.17, -len / 2 + k * bay, top + 1.36, 0.12, 8, 5) }
+        if (own.balcony && len > 5) { m.box(len, 0.16, 1.0, 0, 4.12, 0.5); m.color('#39423f').box(len, 0.05, 0.05, 0, 5.1, 0.95); for (let k = 0; k <= len / 0.24; k++) m.box(0.025, 0.9, 0.025, -len / 2 + k * 0.24, 4.2, 0.95) }
+        m.pop(); return
+      }
       if (K.layer === LAYER.glass) { m.pop(); return }
       // Long iron balcony over the pavement, the way old Kolkata does it.
       if (old && face === 2 && K.floors > 2 && s > 0.45) {

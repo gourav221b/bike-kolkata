@@ -181,7 +181,95 @@ function arcade() {
 }
 function roof() { const s = new Sheet('#8d857a'); s.grime(noiseCanvas(256, 6, (v) => { const g = 120 + v * 135; return [g, g * 0.97, g * 0.92, 255] }), 0.9); return s }
 
-export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14 }
+// ---------- buildings drawn after photographs ----------
+// Rows run from the top: 0 is the third storey up, 1 the second, 2 the first. Taller buildings repeat them.
+const OWN_GRIME = [0.35, 0.25, 0.8, 0.8, 0.95, 0.45, 0.7, 0.3], ROW = (j: number) => j * FLOOR
+function opening(s: Sheet, x: number, y: number, w: number, h: number, frame: string, leaf: string, arched = false, dark = '#1f262b') {
+  if (arched) { s.arch(x - 9, y, w + 18, frame, 0.72); s.arch(x, y, w, leaf, 0.3) }
+  s.rect(x - 9, y - (arched ? 0 : 9), w + 18, h + (arched ? 9 : 18), frame, 0.7); s.rect(x, y, w, h, leaf, 0.34); s.rect(x + 7, y + 7, w - 14, h - 14, dark, 0.16, 1, 1)
+  s.rect(x + w / 2 - 3, y, 6, h, leaf, 0.36); for (const k of [0.36, 0.7]) s.rect(x, y + h * k, w, 6, leaf, 0.36)
+}
+function balusters(s: Sheet, x: number, y: number, w: number, h: number, col: string, gap = '#6b6252') {
+  s.rect(x, y, w, h, gap, 0.35); for (let k = 0; k < w / 13; k++) s.rect(x + 3 + k * 13, y + 5, 7, h - 8, col, 0.72); s.rect(x - 4, y - 7, w + 8, 10, col, 0.92); s.rect(x - 4, y + h - 3, w + 8, 9, col, 0.9)
+}
+function band(s: Sheet, y: number, h: number, col: string, up = 0.92) { s.rect(0, y, S, h, col, up); s.rect(0, y + h, S, 5, '#0003', 0.45); s.drip(0, y + h, S, 60, 0.18) }
+/** Coursed stone: thin shadow lines all the way up. */
+function courses(s: Sheet, step: number) { for (let y = 0; y < S; y += step) s.rect(0, y, S, 3, 'rgba(90,76,52,.28)', 0.42) }
+function park() {
+  const s = new Sheet('#ece3cf'), cream = '#f7f1e2', red = '#6f1d22', gold = '#c39a45'; courses(s, 38)
+  for (const g of [0, S / 2]) {
+    for (let k = 0; k < 3; k++) {
+      const x = g + 112 + k * 124, w = 74
+      opening(s, x, ROW(2) + 118, w, 168, cream, red, true); s.rect(x + w / 2 - 8, ROW(2) + 74, 16, 30, cream, 0.85)
+      opening(s, x, ROW(1) + 96, w, 142, cream, red); balusters(s, x - 8, ROW(1) + 246, w + 16, 52, cream)
+      opening(s, x, ROW(0) + 142, w, 122, cream, red, true); s.c.fillStyle = '#b9ab8c'; s.c.beginPath(); s.c.arc(x + w / 2, 62, 13, 0, 7); s.c.fill()
+    }
+    s.rect(g - 40, 0, 80, S, cream, 0.8); if (!g) s.rect(S - 40, 0, 40, S, cream, 0.8)
+    for (const x of [g + 52, g + S / 2 - 82]) { s.rect(x, ROW(1) + 52, 30, FLOOR * 2 - 96, cream, 0.88); s.rect(x - 7, ROW(1) + 36, 44, 34, gold, 0.95); s.rect(x - 7, S - 52, 44, 26, cream, 0.95) }
+  }
+  band(s, 0, 24, cream); band(s, ROW(1) - 34, 30, cream); band(s, ROW(1) + 2, 16, cream, 0.8); band(s, ROW(2) + 8, 14, cream, 0.8); band(s, S - 24, 24, cream); return s
+}
+function metropolitan() {
+  const s = new Sheet('#efe9da'), cream = '#fbf7ec', gold = '#c99f3f', wood = '#4f3423'; courses(s, 46)
+  for (let i = 0; i < 4; i++) {
+    const x = i * BAY, m = x + BAY / 2
+    opening(s, m - 50, ROW(2) + 122, 100, 176, cream, '#33594c', true); s.rect(m - 10, ROW(2) + 62, 20, 34, gold, 0.92)
+    for (const k of [-1, 1]) opening(s, m + k * 42 - 27, ROW(1) + 92, 54, 150, cream, wood); s.rect(m - 88, ROW(1) + 62, 176, 14, cream, 0.92); balusters(s, m - 84, ROW(1) + 256, 168, 46, cream)
+    s.arch(m - 84, 156, 168, cream, 0.84); s.arch(m - 70, 158, 140, '#3b3128', 0.06); s.rect(m - 84, 156, 168, 160, cream, 0.84); s.rect(m - 70, 156, 140, 160, '#3b3128', 0.06, 0, 0.35); s.rect(m - 34, 178, 68, 90, '#5b4330', 0.12, 0.6, 1); balusters(s, m - 74, 260, 148, 50, cream)
+    s.rect(x - 24, 0, 48, S, cream, 0.86); if (!i) s.rect(S - 24, 0, 24, S, cream, 0.86)
+    for (const j of [0, 1, 2]) for (const q of i ? [x] : [x, S]) { s.rect(q - 30, ROW(j) + 48, 60, 26, gold, 0.96); s.rect(q - 32, ROW(j) + 74, 64, 8, cream, 0.98) }
+  }
+  band(s, 0, 30, cream); band(s, ROW(1) - 14, 28, cream); band(s, ROW(2) - 14, 30, cream); band(s, S - 16, 16, cream); return s
+}
+function queens() {
+  const s = new Sheet('#d3cfc2'), trim = '#e3dfd2'; courses(s, 57)
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) {
+    const m = i * BAY + BAY / 2, y = ROW(j)
+    for (const k of [-1, 1]) opening(s, m + k * 46 - 34, y + 92, 68, 170, trim, rnd() < 0.7 ? '#566159' : '#8f8d80', false, rnd() < 0.2 ? '#59605c' : '#23292c')
+    s.rect(m - 98, y + 66, 196, 14, trim, 0.9); s.rect(m - 92, y + 276, 184, 13, trim, 0.86); if (rnd() < 0.3) acUnit(s, m + 14, y + 236)
+    if (j === 1) { s.c.fillStyle = '#b5b0a1'; s.c.beginPath(); s.c.ellipse(i * BAY + (i ? 0 : 6), y + 150, 15, 26, 0, 0, 7); s.c.fill() }
+  }
+  for (let i = 0; i <= 4; i++) s.rect(i * BAY - 15, 0, 30, S, null, 0.7); band(s, 0, 36, trim, 0.98); band(s, ROW(1) - 6, 13, trim, 0.8); band(s, ROW(2) - 6, 13, trim, 0.8); s.drip(0, 40, S, 260, 0.45); return s
+}
+function stephen() {
+  const s = new Sheet('#d6b566'), trim = '#c9bb96', dark = '#6d6a60'
+  for (let i = 0; i < 4; i++) {
+    const x = i * BAY, m = x + BAY / 2
+    for (const y of [ROW(0) + 104, ROW(1) + 70]) { s.rect(m - 88, y, 176, 156, '#35332c', 0.12); for (let k = 0; k < 3; k++) s.rect(m - 82 + k * 56, y + 6, 50, 144, pick(['#2a3a42', '#3c4a4a', '#6f7c7a', '#23292c']), 0.18, 1, 1); if (rnd() < 0.5) acUnit(s, m - 30, y + 116); s.rect(m - 96, y + 158, 192, 12, trim, 0.85) }
+    s.rect(x - 22, ROW(0) + 66, 44, FLOOR * 2 - 110, '#dcc284', 0.94); if (!i) s.rect(S - 22, ROW(0) + 66, 22, FLOOR * 2 - 110, '#dcc284', 0.94); for (const q of i ? [x] : [x, S]) { s.rect(q - 31, ROW(0) + 52, 62, 30, trim, 0.98); s.rect(q - 31, ROW(1) + 280, 62, 34, trim, 0.98) }
+    opening(s, m - 40, ROW(2) + 84, 80, 170, trim, dark); s.rect(m - 60, ROW(2) + 60, 120, 14, trim, 0.9)
+  }
+  band(s, 0, 42, '#9d937c', 0.99); band(s, ROW(2) - 6, 20, trim); balusters(s, 0, S - 50, S, 44, '#b5aa8c'); s.drip(0, 40, S, 420, 0.7); s.drip(0, ROW(2), S, 260, 0.5); return s
+}
+function stephenTop() {
+  const s = new Sheet('#a59b87')
+  eachBay((x, y, i, j) => { const w = j === 2 ? 128 : 88; s.rect(x + 128 - w / 2 - 8, y + 104, w + 16, 122, '#8b8271', 0.42); s.rect(x + 128 - w / 2, y + 112, w, 106, rnd() < 0.35 ? '#14130f' : '#2a3134', 0.12, 1, 1); if (rnd() < 0.7) { s.rect(x + 128 - 3, y + 112, 6, 106, '#6a675d', 0.3); s.rect(x + 128 - w / 2, y + 160, w, 5, '#6a675d', 0.3) } if (rnd() < 0.18) acUnit(s, x + 104, y + 226); void i })
+  s.rect(498, 0, 11, S, '#5a5a50', 0.85); band(s, 0, 16, '#8c8471'); band(s, ROW(2) - 4, 18, '#8c8471'); s.drip(0, 14, S, 380, 0.8); s.drip(0, ROW(2) + 14, S, 260, 0.7); return s
+}
+function asiatic() {
+  const s = new Sheet('#e8cf98'), red = '#a5402c', green = '#2d5f4b'
+  for (let i = 0; i < 4; i++) {
+    const m = i * BAY + BAY / 2, y = ROW(1) + 150; s.arch(m - 62, y, 124, '#f0deb2', 0.72); s.arch(m - 46, y, 92, '#24342e', 0.24); s.rect(m - 62, y, 124, 300, '#f0deb2', 0.66)
+    for (const k of [-1, 1]) { const x = m + (k < 0 ? -46 : 2); s.rect(x, y, 44, 300, green, 0.42); for (let q = 6; q < 294; q += 9) s.rect(x + 5, y + q, 34, 4, '#1c4033', 0.3) }
+    s.rect(m - 34, ROW(1) + 46, 68, 34, red, 0.42); s.rect(i * BAY - 8, ROW(1) + 24, 16, FLOOR * 2, '#efdcae', 0.6)
+  }
+  band(s, ROW(1), 20, red, 0.99); band(s, ROW(1) + 24, 9, '#f1e2bb', 0.8); band(s, S - 34, 20, red, 0.95); return s
+}
+function society() {
+  const s = new Sheet('#dcd8cc'), red = '#9b4a37'
+  for (let i = 0; i < 4; i++) {
+    const x = i * BAY; for (const j of [1, 2]) { s.rect(x + 46, ROW(j) + 92, 164, 168, '#b9b4a6', 0.4); for (let k = 0; k < 2; k++) s.rect(x + 54 + k * 78, ROW(j) + 100, 70, 152, pick(['#263238', '#36444a']), 0.16, 1, 1) }
+    s.rect(x - 15, ROW(0) + 96, 30, S, red, 0.92); if (!i) s.rect(S - 15, ROW(0) + 96, 15, S, red, 0.92)
+    s.rect(x + 15, 112, BAY - 30, 212, '#4b4841', 0.12, 0.3, 0.6); for (let k = 0; k < 9; k++) s.rect(x + 22 + k * 25, 112, 11, 212, '#d6d1c3', 0.85)
+  }
+  band(s, 0, 88, '#8a4d35', 0.99); for (let k = 0; k < 40; k++) s.rect(rnd() * S, rnd() * 80, 20 + rnd() * 70, 5 + rnd() * 9, pick(['#6b3826', '#a86a48', '#5c3427']), 0.97); band(s, ROW(1) - 20, 22, red, 0.94); band(s, ROW(2) - 8, 14, red, 0.9); s.drip(0, 88, S, 240, 0.7); return s
+}
+function tata() {
+  const s = new Sheet('#2b2b2a'); eachBay((x, y) => { for (let k = 0; k < 2; k++) s.rect(x + 4 + k * 128, y + 70, 120, 190, pick(['#26343c', '#2c3c43', '#1f2b31']), 0.12, 1, 1); s.rect(x, y + 262, BAY, 78, '#4d4a43', 0.25) })
+  for (let k = 0; k < 16; k++) s.rect(k * 64 - 6, 0, 13, S, '#c9c3b3', 0.98); return s
+}
+
+export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14, park: 15, metropolitan: 16, queens: 17, stephen: 18, stephenTop: 19, asiatic: 20, society: 21, tata: 22 }
 
 function normals(h: CanvasRenderingContext2D, n: number, strength: number) {
   const t = ctx(n, n); t.drawImage(h.canvas, 0, 0, n, n); const d = t.getImageData(0, 0, n, n).data, out = new Uint8Array(n * n * 2)
@@ -208,8 +296,8 @@ function arrays(sheets: Sheet[], strength: number, aniso: number) {
 export function facades(aniso: number) {
   reseed(11)
   const stain = noiseCanvas(512, 5, (v) => { const g = 90 + Math.min(1, v * 1.5) * 165; return [g, g * 0.985, g * 0.95, 255] })
-  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof()]
-  list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : 0.75) })
+  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof(), park(), metropolitan(), queens(), stephen(), stephenTop(), asiatic(), society(), tata()]
+  list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : i > 14 ? OWN_GRIME[i - 15] : 0.75) })
   return arrays(list, 3.2, aniso)
 }
 

@@ -30,7 +30,8 @@ Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenSt
 
 - **Building outlines are real**, from Overture Maps (`data/buildings.json`, Open Database License): OpenStreetMap, Google Open Buildings and Microsoft combined.
 - **Most heights are estimated** from plot size and neighbourhood, because few are recorded. `KNOWN` in `scripts/build-map.mjs` sets storeys and finish for famous buildings, so add to it freely.
-- **Facades are invented**, and streets are narrowed where the real walls leave less room than their class suggests.
+- **Most facades are invented.** Park Mansions, Queens Mansion, Stephen Court, the Metropolitan Building, both Asiatic Society buildings and Tata Centre are drawn after openly licensed photographs (listed in the credits). To add one, give it a finish in `KNOWN` or `UNNAMED` in `scripts/build-map.mjs`, a sheet in `src/render/paint.ts` and an entry in `OWN` in `src/render/tiles.ts`. Please don't trace Google Street View: its terms forbid it.
+- **Streets** are narrowed where the real walls leave less room than their class suggests.
 - The river bank and park edges (`data/areas.json`) are traced by hand, and landmark positions (`data/landmarks.json`) are placed by eye against the streets.
 
 `npm run map:build` turns these into `public/data/city.json`. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first. For newer buildings, follow the note at the top of `scripts/import-buildings.py`.
