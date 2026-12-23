@@ -6,3 +6,4 @@ data/osm-raw.json
 .shots
 .wrangler
 __pycache__/
+scripts/__pycache__
