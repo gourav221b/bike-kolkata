@@ -4,6 +4,7 @@ import { Mesher } from './mesher'
 import { KIND } from './materials'
 import { LAYER, signUV } from './paint'
 import { onForecourt } from '../sim/errands'
+import { atPandal } from '../sim/days'
 
 export type PropType = 'lamp' | 'pole' | 'tea' | 'hawker' | 'bin' | 'tube' | 'bench' | 'stop' | 'signal' | 'plate' | 'metro' | 'festoon' | 'rail'
 export interface Prop { t: PropType; x: number; z: number; ry: number; s: number; a?: number; b?: number }
@@ -34,7 +35,7 @@ export class Tiles {
     for (const b of city.buildings) tile(b.x, b.z).blds.push(b)
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
     this.plates = [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
-    this.furnish((p) => { if (city.blocked(p.x, p.z) || onForecourt(p.x, p.z, 4)) return; if (p.t === 'hawker' && hash(p.s * 31) < 0.5) { this.parked.push({ t: 'cart', x: p.x, z: p.z, ry: p.ry, s: p.s }); return } if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); this.fixed.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
+    this.furnish((p) => { if (city.blocked(p.x, p.z) || onForecourt(p.x, p.z, 4) || atPandal(p.x, p.z, 1)) return; if (p.t === 'hawker' && hash(p.s * 31) < 0.5) { this.parked.push({ t: 'cart', x: p.x, z: p.z, ry: p.ry, s: p.s }); return } if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); this.fixed.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
     this.parked = this.parked.filter((p) => !onForecourt(p.x, p.z, 9)) // keep the way in clear
   }
 

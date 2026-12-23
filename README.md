@@ -60,9 +60,22 @@ Buildings, signs, taxis, trams, landmarks and sound are built in code when the p
 
 The rules live in `src/sim/errands.ts`, with no drawing code. Stop in a red ring to take a parcel, follow the blue line, and stop in the yellow ring to be paid. Good deliveries in a row raise the tip; falls and lateness cut the pay; knocking someone down costs up to ₹50 for the doctor. The Jupiter burns petrol, so stop at a pump to refill. If you are broke, the first litre is free. Money and petrol are kept in the browser. The seven pumps, their name and the price are invented: change `PUMPS` and `PRICE` to suit. `scripts/errand.mjs` plays and photographs a run.
 
+## Police, passengers, food and special days
+
+- **Police** (`src/sim/patrol.ts`): about half the signals have a constable. Jump a red light or ride the wrong way near one and you are chased along your own trail. Stop and you are fined; say sorry and the fine may fall or rise; get far enough ahead and they give up.
+- **Passengers** (`src/sim/errands.ts`): on the Jupiter, stop in a light blue ring. They call out the turns, and hard braking, bumps and speed cut the pay.
+- **Energy**: sprinting on the cycle tires you. Stop at a tea stall or food cart to eat.
+- **Special days** (`src/sim/days.ts`, `src/render/festive.ts`): Durga Puja, monsoon and match day, each with its own traffic, crowds, sounds and pay.
+
+`scripts/play.mjs` plays and photographs all of these.
+
+## The daily race
+
+`src/sim/race.ts` turns the date in Kolkata into a course, so everyone gets the same one without a server. Best times go to `worker/index.ts`, a small Cloudflare Worker that keeps each day's board in its own Durable Object and deletes it three days later. It stores a name, a time and a random number made in the player's browser, and nothing else. It refuses times too quick to be possible, but the race runs in the browser, so a determined cheat could still post a false time. Names are public and are not moderated. On hosts without the Worker, races still work and only your own best is kept. To try the scoreboard on your own machine, run `npm run build && npx wrangler dev`.
+
 ## Tests
 
-`npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. A second set rides into walls, vehicles and people on purpose, and a third plays the parcel runs and petrol stops. The tests also check that the streets join up and that no building stands in the road.
+`npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. A second set rides into walls, vehicles and people on purpose, a third plays the parcel runs and petrol stops, and a fourth covers police, passengers, food and race courses. The tests also check that the streets join up and that no building stands in the road.
 
 ## Deploy
 

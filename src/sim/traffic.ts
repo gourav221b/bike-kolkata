@@ -18,7 +18,7 @@ export function signal(c: City, node: number, edge: Edge, time: number): 'go' | 
 export class Traffic {
   cars: Car[] = []; trams: { line: Float32Array; cum: number[]; s: number; dir: number; v: number; hold: number; x: number; z: number; h: number }[] = []; honks: Honk[] = []
   private q = 1; private R = () => hash(this.q++ * 5.13)
-  constructor(private c: City, private max: number) {
+  constructor(private c: City, public max: number) {
     for (const line of c.tram) { const cum = [0]; for (let i = 2; i < line.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1])); if (cum[cum.length - 1] > 500 && this.trams.length < 6) this.trams.push({ line, cum, s: cum[cum.length - 1] * 0.35, dir: 1, v: 0, hold: 0, x: 0, z: 0, h: 0 }) }
   }
   private lanes(e: Edge) { if (e.oneway) { const U = Math.max(2.4, e.w - (e.w > 8 ? 2.4 : 0.4)); return { U, n: Math.max(1, Math.floor(U / 2.9)) } } const U = e.w > 8 ? e.w / 2 - 2.1 : e.w / 2 - 0.3, n = Math.max(1, Math.floor(U / 3)); return { U, n } }
@@ -98,7 +98,7 @@ export interface Cry { kind: 'hit' | 'curse' | 'hurt' | 'warn'; x: number; z: nu
 const PERSON = 62, GETUP = 3.4
 export class Walkers {
   list: Ped[] = []; cries: Cry[] = []; private near: Edge[] = []; private scan = 0; private q = 9; private R = () => hash(this.q++ * 3.77)
-  constructor(private c: City, private max: number) {}
+  constructor(private c: City, public max: number) {}
   private place(p: Ped) { const a = this.c.at(p.e, p.s), off = p.e.w / 2 + p.o; return [a.x - a.dz * off * p.side, a.z + a.dx * off * p.side, Math.atan2(a.dx * p.dir, a.dz * p.dir)] as const }
   step(dt: number, time: number, me: { x: number; z: number }, belled: boolean, bike?: Bike) {
     const c = this.c; this.cries.length = 0; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 125); if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 105) }

@@ -1,6 +1,6 @@
 import VOICES from './voices.json'
 
-export type Line = 'scream' | 'curse' | 'angry' | 'hurt' | 'warn' | 'pump' | 'filled' | 'credit' | 'take' | 'happy' | 'late' | 'spilt' | 'empty' | 'tea' | 'snack' | 'bus'
+export type Line = 'scream' | 'curse' | 'angry' | 'hurt' | 'warn' | 'pump' | 'filled' | 'credit' | 'take' | 'happy' | 'late' | 'spilt' | 'empty' | 'tea' | 'snack' | 'bus' | 'papers' | 'plead' | 'mercy' | 'nomercy' | 'left' | 'right' | 'back' | 'here' | 'hail' | 'eat' | 'halt' | 'scared' | 'puja' | 'match'
 /** Every sound is synthesised here except the voices, which scripts/audio/voices.py made. */
 export class Sound {
   private c?: AudioContext; private out!: GainNode; private wind!: GainNode; private tyre!: GainNode; private tf!: BiquadFilterNode; private hum!: GainNode; private click = 0; private voices?: AudioBuffer; private hush: Record<string, number> = {}; private engine?: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode }; private revs = 0; private noise!: AudioBuffer; private caw = 3; on = true
@@ -39,6 +39,13 @@ export class Sound {
   lose() { for (const [f, w] of [[330, 0], [247, 0.14]]) this.tone(f, 0.24, 0.1, 'triangle', f * 0.94, w) }
   /** The pump's counter, ticking over. */
   tick() { this.tone(1500, 0.02, 0.05, 'square') }
+  whistle() { for (const [w, l] of [[0, 0.16], [0.24, 0.62]]) for (let t = 0; t < l; t += 0.03) this.tone(2350 + (Math.round(t / 0.03) % 2) * 260, 0.045, 0.1, 'sine', 2420, w + t) }
+  beep(high: boolean) { this.tone(high ? 1046 : 523, high ? 0.5 : 0.18, 0.14, 'triangle') }
+  splash(k: number) { this.burst('bandpass', 1500, 0.6, 0.05 + 0.32 * k, 0.32, 0, 500) }
+  /** One bar of the dhak, the Puja drum. */
+  dhak(v: number) { const B = 0.158; 'X.xxX.xxX.xXxXxx'.split('').forEach((c, i) => { if (c === '.') return; const big = c === 'X'; this.tone(big ? 118 : 205, big ? 0.17 : 0.07, v * (big ? 0.5 : 0.2), 'sine', big ? 58 : 150, i * B); this.burst('bandpass', big ? 700 : 2100, 1.2, v * (big ? 0.3 : 0.22), 0.045, i * B) }); for (let i = 0; i < 16; i += 2) this.tone(2900, 0.12, v * 0.05, 'triangle', 2850, i * B) }
+  /** Eden, when something happens. */
+  roar(v: number) { this.burst('bandpass', 620, 0.5, v * 1.1, 3.4, 0, 480); this.burst('bandpass', 1250, 0.7, v * 0.6, 2.6, 0.12, 900) }
   sputter() { for (let i = 0; i < 5; i++) this.burst('lowpass', 260, 1, 0.5 - i * 0.08, 0.09, i * (0.11 + i * 0.035), 90) }
   found() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.9, 0.09, 'triangle', f, i * 0.11)) }
   update(dt: number, v: number, coasting: boolean, rough: boolean, busy: number, throttle = -1) {

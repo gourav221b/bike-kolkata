@@ -1,7 +1,7 @@
 import type { City } from '../core/city'
 
 /** What the errands want drawn: where parcels wait, where one is going and how to get there, and where petrol is. */
-export interface Marks { shops: { x: number; z: number }[]; to: { x: number; z: number } | null; way: number[]; pumps: { x: number; z: number }[] }
+export interface Marks { shops: { x: number; z: number }[]; to: { x: number; z: number } | null; way: number[]; pumps: { x: number; z: number }[]; fares: { x: number; z: number }[] }
 
 const INK = { road: '#fdfcf4', main: '#ffd34d', green: '#5f9166', water: '#7fb0cf', block: '#d9cdb2', tram: '#c4281c' }
 /** Draws the street map once, then the small and large maps both reuse it. */
@@ -20,6 +20,7 @@ export class StreetMap {
     const badge = (p: readonly [number, number], fill: string, draw: () => void) => { g.save(); g.translate(p[0], p[1]); g.rotate(up); g.fillStyle = fill; g.strokeStyle = '#fff'; g.lineWidth = r * 0.24; g.beginPath(); g.rect(-r, -r, r * 2, r * 2); g.fill(); g.stroke(); g.fillStyle = g.strokeStyle = '#fff'; draw(); g.restore() }
     for (const p of m.pumps) badge(at(p.x, p.z), '#15375f', () => { g.beginPath(); g.moveTo(0, -r * 0.68); g.bezierCurveTo(r * 0.2, -r * 0.2, r * 0.5, 0, r * 0.5, r * 0.22); g.arc(0, r * 0.22, r * 0.5, 0, Math.PI); g.bezierCurveTo(-r * 0.5, 0, -r * 0.2, -r * 0.2, 0, -r * 0.68); g.fill() })
     for (const [i, p] of m.shops.entries()) badge((i ? at : seen)(p.x, p.z), '#c4281c', () => { g.lineWidth = r * 0.2; g.strokeRect(-r * 0.52, -r * 0.3, r * 1.04, r * 0.8); g.beginPath(); g.moveTo(-r * 0.52, -r * 0.3); g.lineTo(0, r * 0.1); g.lineTo(r * 0.52, -r * 0.3); g.stroke() })
+    for (const p of m.fares) badge(at(p.x, p.z), '#2f74d8', () => { g.beginPath(); g.arc(0, -r * 0.36, r * 0.27, 0, 7); g.fill(); g.beginPath(); g.moveTo(-r * 0.5, r * 0.66); g.bezierCurveTo(-r * 0.5, -r * 0.05, r * 0.5, -r * 0.05, r * 0.5, r * 0.66); g.fill() })
     if (m.to) badge(seen(m.to.x, m.to.z), '#d98e00', () => { g.fillRect(-r * 0.45, -r * 0.65, r * 0.18, r * 1.3); g.beginPath(); g.moveTo(-r * 0.27, -r * 0.65); g.lineTo(r * 0.6, -r * 0.28); g.lineTo(-r * 0.27, r * 0.1); g.fill() })
   }
   mini(g: CanvasRenderingContext2D, x: number, z: number, h: number, found: Set<string>, m: Marks) {
