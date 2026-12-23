@@ -29,7 +29,7 @@ export class Blocks {
   private pump() { while (this.coming < 6 && this.queue.length) { const k = this.queue.shift()!; if (!this.state.has(k)) void this.get(k) } }
   private async get(k: string) {
     this.state.set(k, 'coming'); this.coming++
-    try { const r = await fetch(`${this.base}data/blocks/${k}.json`); if (!r.ok) throw new Error(String(r.status)); this.add(k, await r.json()) }
+    try { const r = await fetch(`${this.base}data/blocks/${k}.json?v=${__PRINTS__.data}`); if (!r.ok) throw new Error(String(r.status)); this.add(k, await r.json()) }
     catch { this.state.delete(k); setTimeout(() => { if (!this.state.has(k)) { this.queue.unshift(k); this.pump() } }, 3000) }
     this.coming--; this.pump()
   }

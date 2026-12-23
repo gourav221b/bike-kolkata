@@ -17,8 +17,8 @@ export class Models {
     const street = ['ambassador', 'swift', 'nano', 'lorry', 'bicycle', 'cart'], names = [...FOLK, 'goat', 'dog', 'auto', 'bus', 'motorbike', 'jupiter', 'cyclerick', ...street], pics = [...FOLK, ...street, 'goat', 'goat2', 'dog', 'auto', 'bus', 'jupiter', 'leaf-ash', 'leaf-aspen', 'leaf-pine', 'bark'], total = names.length + pics.length, tl = new THREE.TextureLoader(); let n = 0
     const get = async (u: string) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer() }
     await Promise.all([
-      ...names.map(async (k) => { this.m[k] = unpack(await unzip(await get(`${base}models/${k}.binz`))); tick(++n / total) }),
-      ...pics.map(async (k) => { const t = await tl.loadAsync(`${base}models/${k}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = aniso; if (k === 'bark' || k.startsWith('leaf')) t.wrapS = t.wrapT = THREE.RepeatWrapping; this.tex[k] = t; tick(++n / total) }),
+      ...names.map(async (k) => { this.m[k] = unpack(await unzip(await get(`${base}models/${k}.binz?v=${__PRINTS__.models}`))); tick(++n / total) }),
+      ...pics.map(async (k) => { const t = await tl.loadAsync(`${base}models/${k}.webp?v=${__PRINTS__.models}`); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = aniso; if (k === 'bark' || k.startsWith('leaf')) t.wrapS = t.wrapT = THREE.RepeatWrapping; this.tex[k] = t; tick(++n / total) }),
     ])
     for (const k of names) this.m[k].map = this.tex[k]
   }

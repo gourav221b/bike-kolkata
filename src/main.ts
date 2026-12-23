@@ -46,7 +46,7 @@ async function main() {
   const canvas = $<HTMLCanvasElement>('#view')
   let gl: THREE.WebGLRenderer
   try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }) } catch { return fail('This ride needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.') }
-  const res = await fetch(`${import.meta.env.BASE_URL}data/city.json`); if (!res.ok) return fail('The street map did not load. Check your connection and reload the page.')
+  const res = await fetch(`${import.meta.env.BASE_URL}data/city.json?v=${__PRINTS__.data}`); if (!res.ok) return fail('The street map did not load. Check your connection and reload the page.')
   const city = new City(await res.json()); say(0.12)
   await Promise.all([document.fonts.load("400 40px Galada", 'কলকাতা Kolkata'), document.fonts.load("700 40px 'Anek Bangla Variable'", 'কলকাতা Kolkata')])
 

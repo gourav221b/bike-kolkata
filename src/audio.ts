@@ -9,7 +9,7 @@ export class Sound {
   start() {
     if (this.c) { void this.c.resume(); return } const c = (this.c = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.on ? 0.7 : 0; this.out.connect(c.destination)
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = w * 0.25 + b * 2.4 }
-    this.noise = n; void fetch(`${import.meta.env.BASE_URL}audio/voices.mp3`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((b) => { this.voices = b }).catch(() => { /* the captions still show */ })
+    this.noise = n; void fetch(`${import.meta.env.BASE_URL}audio/voices.mp3?v=${__PRINTS__.audio}`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((b) => { this.voices = b }).catch(() => { /* the captions still show */ })
     { const a = c.createOscillator(), b = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); a.type = 'sawtooth'; b.type = 'square'; g.gain.value = 0; f.type = 'lowpass'; f.Q.value = 1.2; a.connect(f); b.connect(f); f.connect(g).connect(this.out); a.start(); b.start(); this.engine = { a, b, g, f } }
     const loop = (type: BiquadFilterType, f: number, q: number) => { const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = n; s.loop = true; k.type = type; k.frequency.value = f; k.Q.value = q; g.gain.value = 0; s.connect(k).connect(g).connect(this.out); s.start(0, Math.random() * 2); return { k, g } }
     this.wind = loop('bandpass', 520, 0.5).g; const t = loop('bandpass', 900, 0.8); this.tyre = t.g; this.tf = t.k; this.hum = loop('lowpass', 210, 0.4).g
