@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Ride a bicycle through central Kolkata, in the browser.",
+  "description": "Dada, Side! A ride through Kolkata on a cycle or a scooter, in the browser.",
   "scripts": {
     "dev": "vite",
     "map:import": "python3 -I scripts/import-streets.py",

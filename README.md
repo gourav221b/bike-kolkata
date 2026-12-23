@@ -1,6 +1,6 @@
-# Kolkata by bicycle
+# Dada, Side!
 
-A first-person ride through Kolkata, in the browser, on a black roadster or one of four scooters: a TVS Jupiter, a Yamaha Vino, a Vespa LX 125 or an Ola electric. Start in Park Street, at Victoria Memorial, up on the Maa flyover, or out in Sector V, New Town or Eco Park. It is one map, so you can ride from any of them to any other.
+It is what all of Kolkata shouts to get past: "brother, give me some room". This is a ride through Kolkata, in the browser, on a black roadster or one of four scooters: a TVS Jupiter, a Yamaha Vino, a Vespa LX 125 or an Ola electric. Start in Park Street, at Victoria Memorial, up on the Maa flyover, or out in Sector V, New Town or Eco Park. It is one map, so you can ride from any of them to any other.
 
 ![Riding down Park Street](public/share.jpg)
 

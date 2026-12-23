@@ -3,26 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Ride a bicycle through Kolkata</title>
+  <title>Dada, Side! Ride through Kolkata in your browser</title>
   <meta name="description" content="Ride a cycle or one of four scooters down Park Street, over the Maa flyover and through Sector V to New Town, deliver biryani, dodge the traffic police and race for the day's best time. Free, in your browser.">
   <meta name="theme-color" content="#12336e">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Ride a bicycle through Kolkata">
-  <meta property="og:description" content="Park Street, Chowringhee and the Maidan by bicycle, in your browser.">
-  <meta property="og:image" content="%SITE_URL%/share.jpg">
+  <meta property="og:site_name" content="Dada, Side!">
+  <meta property="og:title" content="Dada, Side! Ride through Kolkata in your browser">
+  <meta property="og:description" content="It is what all of Kolkata shouts to get past. Take a cycle or a scooter from Park Street over the Maa flyover to New Town, and lean on the horn.">
+  <meta property="og:image" content="%SITE_URL%/share.jpg?v=2">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Over the handlebars of a bicycle on a Kolkata street">
+  <meta property="og:image:alt" content="A scooter riding down a tree-lined Park Street, with the title Kolkata, Dada, Side!">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/data/city.json?v=%MAP_PRINT%" as="fetch" crossorigin>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Ride a bicycle through Kolkata","description":"A free first-person bicycle ride through central Kolkata, in the browser.","genre":"Exploration","playMode":"SinglePlayer","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","inLanguage":["en","bn"],"offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Dada, Side!","alternateName":"Kolkata: Dada, Side!","description":"A free ride through the real streets of Kolkata, on a cycle or a scooter, in the browser.","genre":"Exploration","playMode":"SinglePlayer","gamePlatform":"Web browser","applicationCategory":"Game","operatingSystem":"Any","inLanguage":["en","bn"],"offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}}</script>
 </head>
 <body>
-  <canvas id="view" tabindex="0" aria-label="First-person view from a bicycle in Kolkata"></canvas>
+  <canvas id="view" tabindex="0" aria-label="Your ride through Kolkata"></canvas>
 
   <main id="title">
-    <h1><span lang="bn">কলকাতা</span> <span class="en">by bicycle</span></h1>
+    <h1><span lang="bn">কলকাতা</span> <span class="en">Dada, Side!</span></h1>
     <p>From Park Street over the Maa flyover to New Town, on a cycle or one of four scooters.</p>
     <fieldset id="starts"><legend>Where to begin</legend></fieldset>
     <div id="go"><button id="start" type="button">Start riding</button><button id="mount" type="button"><img id="mount-pic" alt="" width="480" height="320"><span><b id="mount-name">Cycle</b><small>Change what you ride</small></span></button></div>
