@@ -16,12 +16,11 @@ export class Blocks {
   }
   private around(k: string) { const [i, j] = k.split('_').map(Number), out: string[] = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const q = `${i + a}_${j + b}`; if (this.known.has(q)) out.push(q) } return out }
   isReady(key: string) { return this.ready.has(key) }
-  /** Keeps the city coming as the rider moves. */
-  update(x: number, z: number) { if (Math.hypot(x - this.at.x, z - this.at.z) < 120) return; this.at = { x, z }; this.queue = this.keysIn(x, z, this.seen + this.size * 1.45).filter((k) => !this.state.has(k)); this.pump() }
+  /** Keeps the city coming as the rider moves. Anything somebody is waiting for stays at the front. */
+  update(x: number, z: number) { if (Math.hypot(x - this.at.x, z - this.at.z) < 120) return; this.at = { x, z }; const first = this.waits.flatMap((w) => w.keys.flatMap((k) => this.around(k))); this.queue = [...new Set([...first, ...this.keysIn(x, z, this.seen + this.size * 1.45)])].filter((k) => !this.state.has(k)); this.pump() }
   /** Waits until everything within r metres of a spot is here and ready to draw. */
   need(x: number, z: number, r: number) {
-    this.at = { x: 1e9, z: 1e9 }; this.update(x, z); const keys = this.keysIn(x, z, r); this.queue.unshift(...new Set(keys.flatMap((k) => this.around(k)).filter((k) => !this.state.has(k)))); this.pump()
-    return new Promise<void>((done) => { this.waits.push({ keys, done }); this.settle() })
+    return new Promise<void>((done) => { this.waits.push({ keys: this.keysIn(x, z, r), done }); this.at = { x: 1e9, z: 1e9 }; this.update(x, z); this.settle() })
   }
   has(x: number, z: number, r: number) { return this.keysIn(x, z, r).every((k) => this.ready.has(k)) }
   part(x: number, z: number, r: number) { const k = this.keysIn(x, z, r); return k.length ? k.filter((q) => this.ready.has(q)).length / k.length : 1 }
