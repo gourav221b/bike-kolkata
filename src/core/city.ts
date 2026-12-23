@@ -5,7 +5,7 @@ export interface Edge {
   id: number; a: number; b: number; pts: Float32Array; cum: Float32Array; len: number
   w: number; walk: number; cls: string; name: string; bn: string; oneway: boolean
 }
-export interface Building { pts: Float32Array; h: number; x: number; z: number; r: number; seed: number }
+export interface Building { pts: Float32Array; h: number; x: number; z: number; r: number; seed: number; style?: string }
 export interface Deck { pts: Float32Array; w: number; name: string }
 export interface Place { id: string; name: string; bn: string; line: string; find: number; x: number; z: number }
 export interface TileData { r: number[][][]; w: number[][][]; g: number[][][]; p: number[][][] }
@@ -13,7 +13,7 @@ export interface Hit { edge: Edge; d: number; s: number; x: number; z: number; d
 interface Raw {
   source: 'osm' | 'hand'; tile: number; bounds: [number, number, number, number]; nodes: [number, number][]
   edges: { a: number; b: number; p: number[]; w: number; k: number; c: string; n: string; nb: string; o: number }[]
-  tiles: Record<string, TileData>; buildings: { p: number[]; h: number }[]
+  tiles: Record<string, TileData>; buildings: { p: number[]; h: number; s?: string }[]
   green: number[][]; river: number[][]; tram: number[][]; over: { p: number[]; w: number; n: string }[]; places: Place[]
 }
 
@@ -78,7 +78,7 @@ export class City {
       let x = 0, z = 0; const n = pts.length / 2
       for (let k = 0; k < n; k++) { x += pts[k * 2] / n; z += pts[k * 2 + 1] / n }
       let r = 0; for (let k = 0; k < n; k++) r = Math.max(r, Math.hypot(pts[k * 2] - x, pts[k * 2 + 1] - z))
-      return { pts, h: b.h, x, z, r, seed: hash(i + 1) }
+      return { pts, h: b.h, x, z, r, seed: hash(i + 1), style: b.s }
     })
   }
 

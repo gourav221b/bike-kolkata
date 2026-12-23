@@ -1,14 +1,17 @@
 [
-  {"id": "victoria", "name": "Victoria Memorial", "bn": "ভিক্টোরিয়া মেমোরিয়াল", "lat": 22.544958, "lon": 88.342637, "clear": 125, "find": 90, "line": "White Makrana marble, a black angel on the dome, and somebody always proposing by the pond."},
-  {"id": "cathedral", "name": "St Paul's Cathedral", "bn": "সেন্ট পলস ক্যাথিড্রাল", "lat": 22.543958, "lon": 88.346673, "clear": 50, "find": 60, "line": "The spire fell in the 1934 earthquake. They rebuilt it to a different plan and nobody complained."},
-  {"id": "planetarium", "name": "Birla Planetarium", "bn": "বিড়লা তারামণ্ডল", "lat": 22.545, "lon": 88.347304, "clear": 32, "find": 48, "line": "A stupa on the outside, the night sky on the inside."},
-  {"id": "museum", "name": "Indian Museum", "bn": "ভারতীয় জাদুঘর", "lat": 22.5575, "lon": 88.350957, "clear": 62, "find": 62, "line": "Jadughar, the house of magic. There is a mummy upstairs."},
-  {"id": "minar", "name": "Shaheed Minar", "bn": "শহীদ মিনার", "lat": 22.562812, "lon": 88.349581, "clear": 30, "find": 45, "line": "Built for a general, renamed for martyrs, surrounded by whoever has a loudspeaker today."},
-  {"id": "tower42", "name": "The 42", "bn": "দ্য ৪২", "lat": 22.550062, "lon": 88.349176, "clear": 30, "find": 45, "line": "Sixty-odd floors, and the best view is still of the grass across the road."},
+  {"id": "victoria", "name": "Victoria Memorial", "bn": "ভিক্টোরিয়া মেমোরিয়াল", "lat": 22.54496, "lon": 88.342549, "clear": 60, "find": 90, "line": "White Makrana marble, a black angel on the dome, and somebody always proposing by the pond."},
+  {"id": "cathedral", "name": "St Paul's Cathedral", "bn": "সেন্ট পলস ক্যাথিড্রাল", "lat": 22.544235, "lon": 88.346607, "clear": 30, "find": 60, "line": "The spire fell in the 1934 earthquake. They rebuilt it to a different plan and nobody complained."},
+  {"id": "planetarium", "name": "Birla Planetarium", "bn": "বিড়লা তারামণ্ডল", "lat": 22.545526, "lon": 88.347321, "clear": 24, "find": 48, "line": "A stupa on the outside, the night sky on the inside."},
+  {"id": "museum", "name": "Indian Museum", "bn": "ভারতীয় জাদুঘর", "lat": 22.557587, "lon": 88.350829, "clear": 0, "find": 62, "line": "Jadughar, the house of magic. There is a mummy upstairs."},
+  {"id": "minar", "name": "Shaheed Minar", "bn": "শহীদ মিনার", "lat": 22.562812, "lon": 88.349581, "clear": 9, "find": 45, "line": "Built for a general, renamed for martyrs, surrounded by whoever has a loudspeaker today."},
+  {"id": "tower42", "name": "The 42", "bn": "দ্য ৪২", "lat": 22.548381, "lon": 88.349753, "clear": 14, "find": 45, "line": "Sixty-five floors, and the best view is still of the grass across the road."},
   {"id": "parkstreet", "name": "Park Street corner", "bn": "পার্ক স্ট্রিট মোড়", "lat": 22.554813, "lon": 88.350709, "clear": 0, "find": 38, "line": "Cake, jazz and a two-hour queue. Come back after dark in December."},
-  {"id": "newmarket", "name": "New Market", "bn": "নিউ মার্কেট", "lat": 22.559792, "lon": 88.353753, "clear": 58, "find": 60, "line": "If it exists, a man here has it, and his cousin has it cheaper."},
-  {"id": "fort", "name": "Fort William", "bn": "ফোর্ট উইলিয়াম", "lat": 22.557458, "lon": 88.337519, "clear": 330, "find": 350, "line": "The reason the Maidan is empty: the guns wanted a clear view."},
-  {"id": "cemetery", "name": "South Park Street Cemetery", "bn": "সাউথ পার্ক স্ট্রিট সমাধিক্ষেত্র", "lat": 22.546, "lon": 88.36057, "clear": 0, "find": 85, "line": "Obelisks and pyramids under the trees. Everyone here came for a short posting."},
+  {"id": "newmarket", "name": "New Market", "bn": "নিউ মার্কেট", "lat": 22.559871, "lon": 88.352901, "clear": 0, "find": 60, "line": "If it exists, a man here has it, and his cousin has it cheaper."},
+  {"id": "fort", "name": "Fort William", "bn": "ফোর্ট উইলিয়াম", "lat": 22.557786, "lon": 88.337522, "clear": 0, "find": 350, "line": "The reason the Maidan is empty: the guns wanted a clear view."},
+  {"id": "cemetery", "name": "South Park Street Cemetery", "bn": "সাউথ পার্ক স্ট্রিট সমাধিক্ষেত্র", "lat": 22.546, "lon": 88.36012, "clear": 0, "find": 85, "line": "Obelisks and pyramids under the trees. Everyone here came for a short posting."},
   {"id": "casuarina", "name": "Casuarina Avenue", "bn": "ক্যাসুরিনা অ্যাভিনিউ", "lat": 22.549896, "lon": 88.342186, "clear": 0, "find": 45, "line": "The best shade in the city. Mind the goats."},
-  {"id": "esplanade", "name": "Esplanade tram depot", "bn": "এসপ্ল্যানেড ট্রাম ডিপো", "lat": 22.563167, "lon": 88.350077, "clear": 0, "find": 40, "line": "Electric trams have crossed the Maidan from here since 1902."}
+  {"id": "esplanade", "name": "Esplanade tram depot", "bn": "এসপ্ল্যানেড ট্রাম ডিপো", "lat": 22.563167, "lon": 88.350077, "clear": 0, "find": 40, "line": "Electric trams have crossed the Maidan from here since 1902."},
+  {"id": "eden", "name": "Eden Gardens", "bn": "ইডেন গার্ডেন্স", "lat": 22.564608, "lon": 88.343313, "clear": 120, "find": 140, "line": "On a match day you can hear the score from here."},
+  {"id": "rajbhavan", "name": "Raj Bhavan", "bn": "রাজভবন", "lat": 22.567298, "lon": 88.347428, "clear": 0, "find": 85, "line": "Built so a Governor-General could feel at home. The home was in Derbyshire."},
+  {"id": "grand", "name": "The Oberoi Grand", "bn": "দ্য ওবেরয় গ্র্যান্ড", "lat": 22.56165, "lon": 88.350975, "clear": 0, "find": 50, "line": "Behind that long white arcade, a courtyard the traffic never hears about."}
 ]

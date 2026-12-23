@@ -28,10 +28,12 @@ Drag to look around. On a phone, use the on-screen stick and bell.
 
 Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenStreetMap data, cut from a Humanitarian OpenStreetMap Team export of September 2025 (`data/osm-streets.json`, Open Database License).
 
-- **Buildings are generated** along those streets. The export has no building outlines, so they do not match real ones.
+- **Building outlines are real**, from Overture Maps (`data/buildings.json`, Open Database License): OpenStreetMap, Google Open Buildings and Microsoft combined.
+- **Most heights are estimated** from plot size and neighbourhood, because few are recorded. `KNOWN` in `scripts/build-map.mjs` sets storeys and finish for famous buildings, so add to it freely.
+- **Facades are invented**, and streets are narrowed where the real walls leave less room than their class suggests.
 - The river bank and park edges (`data/areas.json`) are traced by hand, and landmark positions (`data/landmarks.json`) are placed by eye against the streets.
 
-`npm run map:build` turns these into `public/data/city.json`. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first.
+`npm run map:build` turns these into `public/data/city.json`. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first. For newer buildings, follow the note at the top of `scripts/import-buildings.py`.
 
 ## Models
 

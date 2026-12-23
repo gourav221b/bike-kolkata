@@ -24,7 +24,7 @@ export class Tiles {
     for (const b of city.buildings) tile(b.x, b.z).blds.push(b)
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
     this.plates = [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
-    this.furnish((p) => { if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
+    this.furnish((p) => { if (city.blocked(p.x, p.z)) return; if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
   }
 
   /** Builds the always-present ground and walls, a few tiles per call. */
@@ -95,14 +95,17 @@ export class Tiles {
     const s = b.seed, floors = Math.max(1, Math.round((b.h - 0.7) / 3.5)), park = Math.abs(b.x - 150) < 160 && b.z > -1400
     let layer = floors > 7 ? (s < 0.42 ? LAYER.glass : LAYER.office) : floors > 4 ? [LAYER.office, LAYER.deco, LAYER.flats, LAYER.white][Math.floor(s * 4)] : [LAYER.ochre, LAYER.white, LAYER.brick, LAYER.deco, LAYER.flats, LAYER.ochre, LAYER.white][Math.floor(s * 7)]
     if (park && floors < 5 && s > 0.5) layer = LAYER.white
-    return { floors, layer, tint: PLASTER[Math.floor(hash(s * 91) * PLASTER.length)], base: s < 0.78 ? LAYER.shops + Math.floor(hash(s * 57) * 4) : s < 0.87 && b.r > 11 ? LAYER.arcade : LAYER.gates }
+    if (b.style) layer = LAYER[b.style as 'white']
+    return { floors, layer, tint: PLASTER[Math.floor(hash(s * 91) * PLASTER.length)], base: b.style === 'white' ? LAYER.arcade : s < 0.78 ? LAYER.shops + Math.floor(hash(s * 57) * 4) : s < 0.87 && b.r > 11 ? LAYER.arcade : LAYER.gates }
   }
-  private walls(b: Building, f: (x: number, z: number, nx: number, nz: number, len: number, front: boolean, i: number) => void) {
+  private walls(b: Building, f: (x: number, z: number, nx: number, nz: number, len: number, face: 0 | 1 | 2, i: number) => void) {
     const p = b.pts
     for (let i = 0; i < p.length; i += 2) {
       const j = (i + 2) % p.length, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], len = Math.hypot(dx, dz); if (len < 0.3) continue
       const nx = dz / len, nz = -dx / len, x = (p[i] + p[j]) / 2, z = (p[i + 1] + p[j + 1]) / 2, h = this.city.nearest(x + nx * 2, z + nz * 2)
-      f(x, z, nx, nz, len, !!h && h.d < h.edge.w / 2 + h.edge.walk + 6 && (h.x - x) * nx + (h.z - z) * nz > 0 && len > 4, i)
+      // 2: on the pavement, so a shopfront. 1: open air, so windows. 0: hard against a neighbour.
+      const shut = [1.2, 3.2].some((d) => this.city.blocked(x + nx * d, z + nz * d)), street = !!h && h.d < h.edge.w / 2 + h.edge.walk + 7 && (h.x - x) * nx + (h.z - z) * nz > 0
+      f(x, z, nx, nz, len, shut || len < 3 ? 0 : street && len > 4 ? 2 : 1, i)
     }
   }
   private makeWalls(t: Tile) {
@@ -115,10 +118,10 @@ export class Tiles {
     }
     for (const b of t.blds) {
       const L = this.look(b), top = 4.2 + (L.floors - 1) * 3.5, par = top + 0.85, big = L.floors > 7
-      this.walls(b, (x, z, nx, nz, len, front, i) => {
-        c.set(L.layer === LAYER.glass ? '#ffffff' : L.tint)
+      this.walls(b, (x, z, nx, nz, len, open, i) => {
+        const front = open > 0; c.set(L.layer === LAYER.glass ? '#ffffff' : L.tint)
         const bays = Math.max(1, Math.round(len / 3.2)), off = Math.floor(hash(b.seed * 77 + i) * 4) / 4, lay = front || big ? L.layer : LAYER.blank
-        if (front) { const o = Math.floor(hash(b.seed * 31 + i) * 4) / 4; quad(x, z, nx, nz, len, 0, 4.2, o, o + bays / 4, 1, 0, big ? LAYER.arcade : L.base) } else quad(x, z, nx, nz, len, 0, 4.2, off, off + bays / 4, 0, -0.4, LAYER.blank)
+        if (front) { const o = Math.floor(hash(b.seed * 31 + i) * 4) / 4; quad(x, z, nx, nz, len, 0, 4.2, o, o + bays / 4, 1, 0, open === 1 ? (L.base === LAYER.arcade ? LAYER.arcade : LAYER.gates) : big ? LAYER.arcade : L.base) } else quad(x, z, nx, nz, len, 0, 4.2, off, off + bays / 4, 0, -0.4, LAYER.blank)
         if (L.floors > 1) quad(x, z, nx, nz, len, 4.2, top, off, off + bays / 4, 0, -(L.floors - 1) / 3, lay)
         quad(x, z, nx, nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof); quad(x - nx * 0.22, z - nz * 0.22, -nx, -nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof)
         const i0 = pos.length / 3, rx = nz * len / 2, rz = -nx * len / 2; pos.push(x - rx, par, z - rz, x + rx, par, z + rz, x + rx - nx * 0.22, par, z + rz - nz * 0.22, x - rx - nx * 0.22, par, z - rz - nz * 0.22)
@@ -146,15 +149,15 @@ export class Tiles {
   }
   private dress(m: Mesher, b: Building, L: Lights) {
     const K = this.look(b), top = 4.2 + (K.floors - 1) * 3.5, old = K.layer <= LAYER.brick, trim = K.layer === LAYER.brick ? '#e6dcc4' : old ? '#ece3cd' : '#c5bba8'
-    this.walls(b, (x, z, nx, nz, len, front, i) => {
-      if (!front) return
+    this.walls(b, (x, z, nx, nz, len, face, i) => {
+      if (!face) return
       const s = hash(b.seed * 113 + i), n = Math.max(1, Math.round(len / 3.2)), bay = len / n
       m.push(x, 0, z, Math.atan2(nx, nz)); m.glow = 0
       m.color(trim); m.box(len + 0.3, 0.22, 0.5, 0, top - 0.1, 0.2).box(len + 0.2, 0.16, 0.34, 0, top - 0.32, 0.13); m.box(len, 0.2, 0.36, 0, 4.08, 0.14)
       if (old && K.floors > 1) { for (let k = 0; k <= n * 2; k++) m.box(0.16, 0.26, 0.3, -len / 2 + (k * len) / (n * 2), top - 0.58, 0.12) }
       if (K.layer === LAYER.glass) { m.pop(); return }
       // Long iron balcony over the pavement, the way old Kolkata does it.
-      if (old && K.floors > 2 && s > 0.45) {
+      if (old && face === 2 && K.floors > 2 && s > 0.45) {
         const w = Math.max(bay, Math.floor(n * (s > 0.7 ? 1 : 0.5)) * bay), y = 4.3
         m.color(trim).box(w, 0.14, 1.15, 0, y, 0.6); m.color('#23493c'); m.box(w, 0.05, 0.05, 0, y + 1.0, 1.12).box(w, 0.04, 0.04, 0, y + 0.28, 1.12)
         for (let k = 0; k <= w / 0.2; k++) m.box(0.025, 0.95, 0.025, -w / 2 + k * 0.2, y + 0.1, 1.12)
@@ -167,7 +170,7 @@ export class Tiles {
         if (old) { m.color(trim).box(1.5, 0.1, 0.28, px, y + 0.42, 0.12) } else if (K.layer !== LAYER.office) m.color(trim).box(bay * 0.8, 0.07, 0.5, px, y + 2.65, 0.25)
       }
       // Shopfront tarpaulins and hanging boards.
-      if (K.base >= LAYER.shops && K.base < LAYER.gates && K.floors < 8) for (let k = 0; k < n; k++) {
+      if (face === 2 && K.base >= LAYER.shops && K.base < LAYER.gates && K.floors < 8) for (let k = 0; k < n; k++) {
         const r = hash(b.seed * 17 + k * 41 + i * 3), px = -len / 2 + (k + 0.5) * bay
         if (r < 0.5) { const w = bay * 0.94, d = 1.1 + r; m.color(['#1f5fa8', '#d8d3c2', '#c23b2b', '#2f7d55', '#e0a92e', '#1f5fa8'][Math.floor(r * 12)]); const st = 6; for (let q = 0; q < st; q++) { const a = -w / 2 + (q * w) / st, e = a + w / st, sag = (v: number) => -0.1 * Math.sin((v / w + 0.5) * Math.PI); m.quad([px + a, 2.5 + sag(a), d], [px + e, 2.5 + sag(e), d], [px + e, 3.02, 0.05], [px + a, 3.02, 0.05]); m.quad([px + e, 2.49 + sag(e), d], [px + a, 2.49 + sag(a), d], [px + a, 3.01, 0.05], [px + e, 3.01, 0.05]); m.quad([px + a, 2.3 + sag(a), d], [px + e, 2.3 + sag(e), d], [px + e, 2.5 + sag(e), d], [px + a, 2.5 + sag(a), d]) } m.color('#6b5a44'); for (const q of [-1, 1]) m.box(0.05, 2.5, 0.05, px + q * w * 0.47, 0, d) }
         if (r > 0.62) { const y = 3.5 + r * 1.2, id = 1 + Math.floor(hash(r * 99) * 16), uv = signUV(id); m.color('#ffffff'); m.glow = 1.1; m.quad([px + 0.05, y, 1.75], [px + 0.05, y, 0.25], [px + 0.05, y + 0.75, 0.25], [px + 0.05, y + 0.75, 1.75], uv); m.quad([px - 0.05, y, 0.25], [px - 0.05, y, 1.75], [px - 0.05, y + 0.75, 1.75], [px - 0.05, y + 0.75, 0.25], uv); m.glow = 0; m.color('#3a3d3f').box(0.08, 0.05, 1.8, px, y + 0.76, 0.9).box(0.08, 0.05, 1.8, px, y - 0.05, 0.9) }

@@ -14,12 +14,13 @@ test('every street can be ridden end to end, both ways', () => {
     const bike = new Bike(city), from = dir > 0 ? 3 : e.len - 3, p = city.at(e, from)
     bike.place(p.x, p.z, Math.atan2(p.dx * dir, -p.dz * dir))
     let s = from, t = 0
-    const limit = e.len / 2.5 + 15
+    const tight = e.w < 4, ahead = tight ? 2.6 : 6 // in a narrow lane, ride slowly and look just ahead
+    const limit = e.len / (tight ? 1.2 : 2.5) + 15
     while (t < limit && (dir > 0 ? s < e.len - 4 : s > 4)) {
-      const q = city.at(e, Math.max(0, Math.min(e.len, s + dir * 6)))
+      const q = city.at(e, Math.max(0, Math.min(e.len, s + dir * ahead)))
       let turn = Math.atan2(q.x - bike.x, -(q.z - bike.z)) - bike.heading
       turn = Math.atan2(Math.sin(turn), Math.cos(turn))
-      bike.step(1 / 30, { pedal: 1, brake: Math.abs(turn) > 0.9 && bike.speed > 3 ? 1 : 0, steer: Math.max(-1, Math.min(1, turn * 2.2)), sprint: false })
+      bike.step(1 / 30, { pedal: 1, brake: (Math.abs(turn) > 0.9 && bike.speed > 3) || (tight && bike.speed > 2.4) ? 1 : 0, steer: Math.max(-1, Math.min(1, turn * 2.2)), sprint: false })
       const along = city.at(e, s)
       s += Math.max(-0.5, Math.min(0.5, (bike.x - along.x) * along.dx + (bike.z - along.z) * along.dz)); t += 1 / 30
     }

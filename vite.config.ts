@@ -6,7 +6,7 @@ const site = (process.env.SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL
 const pages: Plugin = {
   name: 'pages',
   transformIndexHtml(html, { path }) {
-    const credit = 'Streets, flyovers, footpaths and tram tracks are © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License, from a Humanitarian OpenStreetMap Team export of September 2025. Buildings are generated along those streets and do not match real ones. The river bank and park edges are traced by hand.'
+    const credit = 'Streets, flyovers, footpaths and tram tracks are © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License, from a Humanitarian OpenStreetMap Team export of September 2025. Building outlines are from the <a href="https://overturemaps.org/" rel="noopener">Overture Maps Foundation</a>, which combines OpenStreetMap, Google Open Buildings and Microsoft building footprints, also under the Open Database License. Most heights are estimated. The river bank and park edges are traced by hand.'
     const assets = readFileSync('credits/assets.html', 'utf8')
     return html.replace('</head>', site ? `  <link rel="canonical" href="${site}${path.replace('index.html', '')}">\n</head>` : '</head>').replaceAll('%SITE_URL%', site).replace('%MAP_CREDIT%', credit).replace('%ASSETS%</p>', '</p>' + assets)
   },
