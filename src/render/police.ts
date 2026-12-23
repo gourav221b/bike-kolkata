@@ -37,8 +37,12 @@ export class Beacon {
 }
 /** Shows the road behind you, the right way round for a mirror. */
 export class Mirror {
-  private rt = new THREE.WebGLRenderTarget(640, 200, { type: THREE.HalfFloatType, samples: 2 }); private cam = new THREE.PerspectiveCamera(15, 3.2, 0.3, 700); private quad = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private odd = false
-  constructor() { const g = new THREE.PlaneGeometry(2, 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); this.quad.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: this.rt.texture, depthTest: false }))) }
+  private rt = new THREE.WebGLRenderTarget(800, 250, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private cam = new THREE.PerspectiveCamera(15, 3.2, 0.3, 700); private quad = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private odd = true
+  constructor() {
+    // Marked this way, the picture is finished exactly like the main one, so no material has to be prepared twice. That took three seconds.
+    (this.rt as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true
+    this.quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: this.rt.texture } }, depthTest: false, vertexShader: 'varying vec2 v; void main() { v = vec2(1. - uv.x, uv.y); gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = vec4(texture2D(t, v).rgb, 1.); }' })))
+  }
   /** Looks back every other frame. The shadows are the ones already drawn for the main view. */
   look(gl: THREE.WebGLRenderer, scene: THREE.Scene, x: number, y: number, z: number, heading: number) {
     if ((this.odd = !this.odd)) return; const s = Math.sin(heading), c = Math.cos(heading); this.cam.position.set(x - s * 1.1, y + 1.75, z + c * 1.1); this.cam.lookAt(x - s * 16, y + 1.15, z + c * 16)
