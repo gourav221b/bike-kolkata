@@ -60,3 +60,13 @@ Buildings, signs, taxis, trams, landmarks and sound are built in code when the p
 `npm run build` writes a static site to `dist`. Security headers are set in `vercel.json` for Vercel and `public/_headers` for Netlify. Set `SITE_URL` when building so that share previews and the canonical link use your address (Vercel and Netlify fill this in themselves).
 
 Inspired by [Ride a bike through New York](https://bikenyc.netlify.app/) by Anmol Tukrel.
+
+## Licence
+
+The code is under the MIT License (see `LICENSE`). These parts keep their own terms:
+
+- **Map data** in `data/osm-streets.json`, `data/buildings.json` and `public/data/city.json`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
+- **Auto-rickshaw, bus and motorbike** in `public/models`: CC BY 4.0, so their makers must be credited.
+- **People, goats and dogs**: MIT, © Microsoft. **Leaves**: MIT, © Daniel Greenheck. **Bark**: CC0.
+
+Every maker is listed in `credits/assets.html`.
