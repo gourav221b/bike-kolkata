@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Ride a bicycle through Kolkata</title>
-  <meta name="description" content="Fly in over the Maidan, get on a black roadster and ride Park Street, Chowringhee and Red Road past yellow taxis and trams. Free, in your browser.">
+  <meta name="description" content="Ride a cycle or a TVS Jupiter down Park Street, Chowringhee and Red Road, deliver biryani for rupees and mind the petrol. Free, in your browser.">
   <meta name="theme-color" content="#12336e">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Ride a bicycle through Kolkata">
@@ -48,9 +48,18 @@
       <div class="big"><dt>km/h</dt><dd id="speed">00</dd></div>
       <div><dt>km ridden</dt><dd id="km">0.00</dd></div>
       <div><dt>places found</dt><dd id="count">0</dd></div>
+      <div class="wide"><dt>in your pocket</dt><dd id="money">₹200</dd></div>
+      <div class="wide" id="tank"><dt>petrol</dt><dd><span id="litres">2.0 L</span><span id="gauge" aria-hidden="true"><i></i></span></dd></div>
     </dl>
+    <section id="ticket" aria-label="Parcel">
+      <p id="tk-what"></p>
+      <p id="tk-where"></p>
+      <dl><div><dt>to go</dt><dd id="tk-far"></dd></div><div class="job"><dt id="tk-late">time left</dt><dd id="tk-time"></dd></div><div class="job"><dt>pays</dt><dd id="tk-pay"></dd></div></dl>
+      <button id="give-up" type="button">Give up this parcel</button>
+    </section>
+    <p id="note" role="status"></p>
     <p id="shout" role="status" lang="bn"></p>
-    <ul id="hints"><li><kbd>W</kbd> <span id="hint-go">pedal</span></li><li><kbd>S</kbd> brake</li><li><kbd>A</kbd><kbd>D</kbd> steer</li><li><kbd>Shift</kbd> <span id="hint-fast">stand on the pedals</span></li><li><kbd>Space</kbd> <span id="hint-bell">ring the bell</span></li><li><kbd>V</kbd> <span id="hint-ride">take the TVS Jupiter</span></li><li><kbd>C</kbd> change the view</li><li>Drag to look around</li></ul>
+    <ul id="hints"><li><kbd>W</kbd> <span id="hint-go">pedal</span></li><li><kbd>S</kbd> brake</li><li><kbd>A</kbd><kbd>D</kbd> steer</li><li><kbd>Shift</kbd> <span id="hint-fast">stand on the pedals</span></li><li><kbd>Space</kbd> <span id="hint-bell">ring the bell</span></li><li><kbd>V</kbd> <span id="hint-ride">take the TVS Jupiter</span></li><li><kbd>C</kbd> change the view</li><li>Stop in a red ring for a parcel</li><li>Drag to look around</li></ul>
     <div id="stick" aria-label="Steer and pedal"><div id="knob"></div></div>
     <button id="bell" type="button" aria-label="Ring the bell"><span lang="bn">ক্রিং</span></button>
   </div>
@@ -58,7 +67,7 @@
   <dialog id="map" aria-labelledby="map-title">
     <header><h2 id="map-title">Where to?</h2><button id="close-map" type="button">Back to the ride</button></header>
     <canvas id="big" aria-label="Street map. Pick a street to start riding there."></canvas>
-    <div><p>Pick a place, or tap any street on the map.</p><ul id="places"></ul></div>
+    <div><p>Pick a place, or tap any street on the map. Red squares have parcels waiting, and blue squares sell petrol.</p><ul id="places"></ul></div>
   </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>

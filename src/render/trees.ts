@@ -4,6 +4,7 @@ import { Mesher } from './mesher'
 import { U } from './materials'
 import { leafCard } from './paint'
 import type { Models } from './models'
+import { onForecourt } from '../sim/errands'
 
 type Kind = 'rain' | 'banyan' | 'neem' | 'casuarina' | 'palm'
 interface Tree { x: number; z: number; k: Kind; s: number; r: number }
@@ -41,7 +42,7 @@ export class Trees {
   constructor(city: City, assets: Models, private reach: number) {
     const solid = new THREE.MeshStandardMaterial({ map: assets.tex.bark, vertexColors: true, roughness: 0.95 })
     let q = 1; const R = () => hash(q++ * 3.11), add = (x: number, z: number, k: Kind, s = 0.8 + R() * 0.45) => {
-      const h = city.nearest(x, z); if (h && h.d < h.edge.w / 2 + 1) return; if (city.blocked(x, z) || city.isWater(x, z) || city.underDeck(x, z, 6)) return
+      const h = city.nearest(x, z); if (h && h.d < h.edge.w / 2 + 1) return; if (city.blocked(x, z) || city.isWater(x, z) || city.underDeck(x, z, 6) || onForecourt(x, z, 3)) return
       if (city.places.some((p) => p.id !== 'casuarina' && p.id !== 'parkstreet' && p.id !== 'cemetery' && Math.hypot(p.x - x, p.z - z) < p.find * (p.id === 'fort' ? 0.72 : 0.92))) return
       if (city.tram.some((t) => { for (let i = 0; i + 3 < t.length; i += 2) { const dx = t[i + 2] - t[i], dz = t[i + 3] - t[i + 1], u = Math.max(0, Math.min(1, ((x - t[i]) * dx + (z - t[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(t[i] + dx * u - x, t[i + 1] + dz * u - z) < 5) return true } return false })) return
       this.list.push({ x, z, k, s, r: R() * 6.28 })

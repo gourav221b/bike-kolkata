@@ -1,6 +1,6 @@
 import VOICES from './voices.json'
 
-export type Line = 'scream' | 'curse' | 'angry' | 'hurt' | 'warn'
+export type Line = 'scream' | 'curse' | 'angry' | 'hurt' | 'warn' | 'pump' | 'filled' | 'credit' | 'take' | 'happy' | 'late' | 'spilt' | 'empty' | 'tea' | 'snack' | 'bus'
 /** Every sound is synthesised here except the voices, which scripts/audio/voices.py made. */
 export class Sound {
   private c?: AudioContext; private out!: GainNode; private wind!: GainNode; private tyre!: GainNode; private tf!: BiquadFilterNode; private hum!: GainNode; private click = 0; private voices?: AudioBuffer; private hush: Record<string, number> = {}; private engine?: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode }; private revs = 0; private noise!: AudioBuffer; private caw = 3; on = true
@@ -35,6 +35,11 @@ export class Sound {
     const c = this.c; if (c && this.voices) { const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.voices; s.playbackRate.value = 0.96 + ((pick * 7.7) % 1) * 0.1; g.gain.value = Math.min(1.5, 7 / (d + 3.5)); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); s.connect(g).connect(p).connect(this.out); s.start(c.currentTime + when, v[3], v[4]) }
     return v[2]
   }
+  cash() { for (const [f, w] of [[1180, 0], [1760, 0.07], [2350, 0.14]]) this.tone(f, 0.22, 0.09, 'triangle', f, w) }
+  lose() { for (const [f, w] of [[330, 0], [247, 0.14]]) this.tone(f, 0.24, 0.1, 'triangle', f * 0.94, w) }
+  /** The pump's counter, ticking over. */
+  tick() { this.tone(1500, 0.02, 0.05, 'square') }
+  sputter() { for (let i = 0; i < 5; i++) this.burst('lowpass', 260, 1, 0.5 - i * 0.08, 0.09, i * (0.11 + i * 0.035), 90) }
   found() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.9, 0.09, 'triangle', f, i * 0.11)) }
   update(dt: number, v: number, coasting: boolean, rough: boolean, busy: number, throttle = -1) {
     const c = this.c; if (!c) return; const t = c.currentTime; this.wind.gain.setTargetAtTime(Math.min(0.32, v * v * 0.0036), t, 0.2); this.tyre.gain.setTargetAtTime(Math.min(0.16, v * (rough ? 0.03 : 0.013)), t, 0.1); this.tf.frequency.setTargetAtTime(rough ? 420 : 700 + v * 60, t, 0.1); this.hum.gain.setTargetAtTime(0.1 + busy * 0.3, t, 0.6)

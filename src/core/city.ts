@@ -115,10 +115,12 @@ export class City {
     return best
   }
 
+  /** Raised aprons, such as petrol pump forecourts, that sit on the plots beside a street. */
+  apron: (x: number, z: number) => number = () => 0
   height(x: number, z: number) {
     const h = this.nearest(x, z)
     if (h && h.d < h.edge.w / 2) return 0
-    return h && h.d < h.edge.w / 2 + h.edge.walk ? 0.14 : 0.08
+    return h && h.d < h.edge.w / 2 + h.edge.walk ? 0.14 : this.apron(x, z) || 0.08
   }
 
   at(e: Edge, s: number, out = { x: 0, z: 0, dx: 0, dz: 0 }) {

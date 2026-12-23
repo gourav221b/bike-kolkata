@@ -56,9 +56,13 @@ Buildings, signs, taxis, trams, landmarks and sound are built in code when the p
 
 `src/core/bike.ts` handles every hit through one momentum exchange (`knock`), so a wall, a bus, a goat and a pedestrian each push back according to weight. Hit something hard enough and you fall off, slide, and get up again. People who are hit go down, swear at you in Bengali and stand back up. Children always get out of the way and can't be hit. `scripts/audio/voices.py` makes the voices, and `scripts/stage.mjs` photographs staged crashes.
 
+## Parcels, petrol and money
+
+The rules live in `src/sim/errands.ts`, with no drawing code. Stop in a red ring to take a parcel, follow the blue line, and stop in the yellow ring to be paid. Good deliveries in a row raise the tip; falls and lateness cut the pay; knocking someone down costs up to ₹50 for the doctor. The Jupiter burns petrol, so stop at a pump to refill. If you are broke, the first litre is free. Money and petrol are kept in the browser. The seven pumps, their name and the price are invented: change `PUMPS` and `PRICE` to suit. `scripts/errand.mjs` plays and photographs a run.
+
 ## Tests
 
-`npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. A second set rides into walls, vehicles and people on purpose. The tests also check that the streets join up and that no building stands in the road.
+`npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. A second set rides into walls, vehicles and people on purpose, and a third plays the parcel runs and petrol stops. The tests also check that the streets join up and that no building stands in the road.
 
 ## Deploy
 
