@@ -60,7 +60,7 @@ Buildings, signs, taxis, trams, landmarks and sound are built in code when the p
 
 `npm run build` writes a static site to `dist`. Security headers are set in `public/_headers` for Cloudflare and Netlify, and in `vercel.json` for Vercel. Set `SITE_URL` when building so that share previews and the canonical link use your address (Vercel and Netlify fill this in themselves).
 
-On Cloudflare, `wrangler.jsonc` serves `dist` from Workers static assets. Connect the repository under **Workers & Pages** with the build command `npm run build`, the deploy command `npx wrangler deploy`, and a build variable `SITE_URL`. Or deploy from your own machine with `npm run build && npx wrangler deploy`.
+On Cloudflare, `wrangler.jsonc` serves `dist` from Workers static assets. Connect the repository under **Workers & Pages** with the build command `npm run build`, the deploy command `npx wrangler deploy`, and a build variable `SITE_URL`. The live site is [bike.devgg.in](https://bike.devgg.in): change `routes` in `wrangler.jsonc` to use your own domain. Or deploy from your own machine with `npm run build && npx wrangler deploy`.
 
 Inspired by [Ride a bike through New York](https://bikenyc.netlify.app/) by Anmol Tukrel.
 
