@@ -3,7 +3,7 @@ import { VLEN, type VType } from '../render/vehicles'
 import type { Bike } from '../core/bike'
 import { isKid } from '../render/people'
 
-interface Car { t: VType; e: Edge; dir: number; s: number; off: number; lane: number; v: number; top: number; x: number; z: number; h: number; seed: number; turn: null | { p: number[]; u: number; len: number; next: Edge; dir: number; lane: number }; wait: number; horn: number
+interface Car { t: VType; e: Edge; dir: number; s: number; off: number; lane: number; v: number; top: number; x: number; y: number; z: number; rise: number; h: number; seed: number; turn: null | { y0: number; y1: number; p: number[]; u: number; len: number; next: Edge; dir: number; lane: number }; wait: number; horn: number
   /** After a knock: how far it was shoved off its line, how fast it is still sliding, and how long it stays put. */
   ox: number; oz: number; oh: number; wx: number; wz: number; spun: number; hold: number; fall: number; over: number; tilt: number }
 export interface Honk { x: number; z: number; big: boolean }
@@ -24,36 +24,36 @@ export class Traffic {
   private lanes(e: Edge) { if (e.oneway) { const U = Math.max(2.4, e.w - (e.w > 8 ? 2.4 : 0.4)); return { U, n: Math.max(1, Math.floor(U / 2.9)) } } const U = e.w > 8 ? e.w / 2 - 2.1 : e.w / 2 - 0.3, n = Math.max(1, Math.floor(U / 3)); return { U, n } }
   private offset(e: Edge, lane: number) { const { U, n } = this.lanes(e); return e.oneway ? U / 2 - ((n - 1 - Math.min(lane, n - 1)) + 0.5) * U / n - (e.w > 8 ? 1 : 0) : ((Math.min(lane, n - 1) + 0.5) * U) / n }
   /** Point on an edge, driving on the left. */
-  private spot(e: Edge, dir: number, s: number, off: number) { const p = this.c.at(e, dir > 0 ? s : e.len - s), dx = p.dx * dir, dz = p.dz * dir; return { x: p.x + dz * off, z: p.z - dx * off, dx, dz } }
+  private spot(e: Edge, dir: number, s: number, off: number) { const p = this.c.at(e, dir > 0 ? s : e.len - s), dx = p.dx * dir, dz = p.dz * dir; return { x: p.x + dz * off, z: p.z - dx * off, dx, dz, y: p.y } }
   private near: Edge[] = []; private scan = 0
   private spawn(px: number, pz: number, near: number) {
     for (let k = 0; k < 14; k++) {
       const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e || e.len < 30 || this.R() > e.w / 18) continue; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
       if (d < near || d > 330 || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
       const r = this.R(), t: VType = e.w > 10 && r < 0.035 ? 'bus' : e.w > 8 && r < 0.115 ? 'bluebus' : e.w > 10 && r < 0.145 ? 'lorry' : r < 0.46 ? 'taxi' : r < 0.56 ? 'car' : r < 0.65 ? 'nano' : r < 0.8 ? 'auto' : e.w < 12 && r < 0.83 ? 'rickshaw' : r < 0.87 ? 'cyclerick' : r < 0.93 ? 'scooter' : 'motorbike'
-      this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'cyclerick' ? 3.4 : t === 'lorry' ? 6.8 : t === 'bus' || t === 'bluebus' ? 7.5 : t === 'auto' ? 7 : t === 'motorbike' ? 9.5 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, z: p.z, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0, ox: 0, oz: 0, oh: 0, wx: 0, wz: 0, spun: 0, hold: 0, fall: 0, over: 1, tilt: 0 }); return
+      this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'cyclerick' ? 3.4 : t === 'lorry' ? 6.8 : t === 'bus' || t === 'bluebus' ? 7.5 : t === 'auto' ? 7 : t === 'motorbike' ? 9.5 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, y: p.y, z: p.z, rise: 0, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0, ox: 0, oz: 0, oh: 0, wx: 0, wz: 0, spun: 0, hold: 0, fall: 0, over: 1, tilt: 0 }); return
     }
   }
-  step(dt: number, time: number, me: { x: number; z: number; vx: number; vz: number }) {
+  step(dt: number, time: number, me: { x: number; y: number; z: number; vx: number; vz: number }) {
     const c = this.c; this.honks.length = 0; if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 300) } this.cars = this.cars.filter((o) => Math.hypot(o.x - me.x, o.z - me.z) < 360); for (let k = 0; k < 4 && this.cars.length < this.max; k++) this.spawn(me.x, me.z, time < 2 ? 25 : 120)
     for (const o of this.cars) {
       const L = VLEN[o.t] / 2, fx = Math.sin(o.h), fz = Math.cos(o.h); let want = o.top, node = o.dir > 0 ? o.e.b : o.e.a; const stopAt = Math.max(o.e.len * 0.5, o.e.len - Math.max(c.nodeR[node] + 3, 4))
       if (!o.turn) { const sg = signal(c, node, o.e, time), gap = stopAt - o.s - L; if (sg === 'stop' || (sg === 'slow' && gap > 7)) { if (gap > -1.5 && gap < 26) want = Math.min(want, Math.max(0, gap - 0.4) * 0.65) } else if (gap < 12 && c.links[node].length > 2 && o.e.w < 9) want = Math.min(want, 5.2) } else want = Math.min(want, 4.8)
       let blockedByMe = false; this.shoved(o, dt); if (o.hold) want = 0
       const look = (x: number, z: number, half: number, vx: number, vz: number, mine: boolean) => { const rx = x - o.x, rz = z - o.z, f = rx * fx + rz * fz, l = Math.abs(rx * fz - rz * fx); if (f < 0 || f > 22) return; if (l > (mine ? 1.45 : 1.65)) return; const along = vx * fx + vz * fz; if (!mine && along < -0.5) return; const gap = f - L - half - 1.3; if (gap < 14) { const w = Math.max(0, along + gap * 0.75); if (w < want) { want = w; blockedByMe = mine } } }
-      for (const p of this.cars) if (p !== o) look(p.x, p.z, VLEN[p.t] / 2, Math.sin(p.h) * p.v, Math.cos(p.h) * p.v, false); look(me.x, me.z, 0.9, me.vx, me.vz, true)
+      for (const p of this.cars) if (p !== o && Math.abs(p.y - o.y) < 2.5) look(p.x, p.z, VLEN[p.t] / 2, Math.sin(p.h) * p.v, Math.cos(p.h) * p.v, false); if (Math.abs(me.y - o.y) < 2.5) look(me.x, me.z, 0.9, me.vx, me.vz, true)
       if (o.v < 0.3 && want < 0.3) o.wait += dt; else o.wait = Math.max(0, o.wait - dt * 2); if (o.wait > 15 && !blockedByMe && o.turn) want = 2.5
       o.horn -= dt; if (o.horn < 0 && o.t !== 'rickshaw' && o.t !== 'cyclerick' && ((blockedByMe && want < o.top * 0.5) || o.wait > 4 || o.hold > 0.8) && this.R() < dt * (o.hold ? 3 : 0.9)) { this.honks.push({ x: o.x, z: o.z, big: o.t === 'bus' || o.t === 'bluebus' || o.t === 'lorry' }); o.horn = 2.5 }
       o.v += Math.max(-7 * dt, Math.min(2.2 * dt, want - o.v)); o.v = Math.max(0, o.v)
       if (o.turn) {
-        const T = o.turn; T.u += (o.v * dt) / T.len; const u = Math.min(1, T.u), a = (1 - u) ** 3, b = 3 * u * (1 - u) ** 2, d = 3 * u * u * (1 - u), g = u ** 3, q = T.p; const nx = q[0] * a + q[2] * b + q[4] * d + q[6] * g, nz = q[1] * a + q[3] * b + q[5] * d + q[7] * g; if (Math.hypot(nx - o.x, nz - o.z) > 0.005) o.h = Math.atan2(nx - o.x, nz - o.z); o.x = nx; o.z = nz
+        const T = o.turn; T.u += (o.v * dt) / T.len; const u = Math.min(1, T.u), a = (1 - u) ** 3, b = 3 * u * (1 - u) ** 2, d = 3 * u * u * (1 - u), g = u ** 3, q = T.p; const nx = q[0] * a + q[2] * b + q[4] * d + q[6] * g, nz = q[1] * a + q[3] * b + q[5] * d + q[7] * g; if (Math.hypot(nx - o.x, nz - o.z) > 0.005) o.h = Math.atan2(nx - o.x, nz - o.z); o.x = nx; o.z = nz; o.y = T.y0 + (T.y1 - T.y0) * u
         if (T.u >= 1) { o.e = T.next; o.dir = T.dir; o.lane = T.lane; o.off = this.offset(o.e, o.lane); const n2 = o.dir > 0 ? o.e.a : o.e.b; o.s = Math.min(o.e.len * 0.5, c.nodeR[n2] + 4); o.turn = null }
       } else {
         o.s += o.v * dt; if (o.s >= stopAt) {
           const opts = c.links[node].map((i) => c.edges[i]).filter((e) => e !== o.e && !(e.oneway && e.a !== node) && e.len > 2 && ((o.t !== 'bus' && o.t !== 'bluebus' && o.t !== 'lorry') || e.w > 7.5)); if (!opts.length) { o.x = 1e6; continue }
           const like = (e: Edge) => { const q = c.at(e, e.a === node ? Math.min(6, e.len / 2) : Math.max(e.len - 6, e.len / 2)), k = e.a === node ? 1 : -1, dot = (q.dx * fx + q.dz * fz) * k; return e.w * e.w * Math.max(0.01, 1.05 + dot) ** 2 }; let r = this.R() * opts.reduce((s, e) => s + like(e), 0), next = opts[0]; for (const e of opts) { r -= like(e); if (r <= 0) { next = e; break } } const dir = next.a === node ? 1 : -1, lane = Math.min(o.lane, this.lanes(next).n - 1), s0 = Math.min(next.len * 0.5, c.nodeR[node] + 4), q = this.spot(next, dir, s0, this.offset(next, lane)), l = Math.hypot(q.x - o.x, q.z - o.z), k = l * 0.4
-          o.turn = { p: [o.x, o.z, o.x + fx * k, o.z + fz * k, q.x - q.dx * k, q.z - q.dz * k, q.x, q.z], u: 0, len: Math.max(2, l * 1.08), next, dir, lane }
-        } else { const p = this.spot(o.e, o.dir, o.s, o.off); o.x = p.x; o.z = p.z; const h = Math.atan2(p.dx, p.dz), d = Math.atan2(Math.sin(h - o.h), Math.cos(h - o.h)); o.h += d * Math.min(1, dt * 6) }
+          o.turn = { y0: o.y, y1: q.y, p: [o.x, o.z, o.x + fx * k, o.z + fz * k, q.x - q.dx * k, q.z - q.dz * k, q.x, q.z], u: 0, len: Math.max(2, l * 1.08), next, dir, lane }
+        } else { const p = this.spot(o.e, o.dir, o.s, o.off); o.x = p.x; o.z = p.z; if (o.e.y) { const a = c.at(o.e, Math.min(o.e.len, (o.dir > 0 ? o.s : o.e.len - o.s) + 2)).y; o.rise = ((a - p.y) / 2) * o.dir } else o.rise = 0; o.y = p.y; const h = Math.atan2(p.dx, p.dz), d = Math.atan2(Math.sin(h - o.h), Math.cos(h - o.h)); o.h += d * Math.min(1, dt * 6) }
       }
     }
     for (const t of this.trams) { const end = t.cum[t.cum.length - 1]; let want = 4.6; if ((t.dir > 0 ? end - t.s : t.s) < 16) want = 0; const dx = me.x - t.x, dz = me.z - t.z, f = (dx * Math.sin(t.h) + dz * Math.cos(t.h)), l = Math.abs(dx * Math.cos(t.h) - dz * Math.sin(t.h)); if (f > 0 && f < 19 && l < 2.2) want = 0; t.v += Math.max(-2.4 * dt, Math.min(0.7 * dt, want - t.v)); t.s += t.v * t.dir * dt; if (t.v < 0.05 && (t.dir > 0 ? end - t.s : t.s) < 18) { t.hold += dt; if (t.hold > 7) { t.dir *= -1; t.hold = 0; t.s += t.dir * 6 } }
@@ -75,8 +75,8 @@ export class Traffic {
         } return
       }
     }
-    for (const o of this.cars) if (Math.abs(o.x + o.ox - b.x) < 8.5 && Math.abs(o.z + o.oz - b.z) < 8.5) test(o.x + o.ox, o.z + o.oz, o.h + o.oh, VLEN[o.t] / 2, o.t === 'bus' || o.t === 'bluebus' || o.t === 'lorry' ? 1.25 : o.t === 'cyclerick' ? 0.5 : o.t === 'scooter' || o.t === 'motorbike' ? 0.34 : o.t === 'rickshaw' ? 0.6 : 0.78, MASS[o.t], Math.sin(o.h) * o.v + o.wx, Math.cos(o.h) * o.v + o.wz, o)
-    for (const t of this.trams) if (Math.abs(t.x - b.x) < 12 && Math.abs(t.z - b.z) < 12) test(t.x, t.z, t.h, 8.9, 1.2, MASS.tram, Math.sin(t.h) * t.v, Math.cos(t.h) * t.v, null)
+    for (const o of this.cars) if (Math.abs(o.y - b.y) < 2 && Math.abs(o.x + o.ox - b.x) < 8.5 && Math.abs(o.z + o.oz - b.z) < 8.5) test(o.x + o.ox, o.z + o.oz, o.h + o.oh, VLEN[o.t] / 2, o.t === 'bus' || o.t === 'bluebus' || o.t === 'lorry' ? 1.25 : o.t === 'cyclerick' ? 0.5 : o.t === 'scooter' || o.t === 'motorbike' ? 0.34 : o.t === 'rickshaw' ? 0.6 : 0.78, MASS[o.t], Math.sin(o.h) * o.v + o.wx, Math.cos(o.h) * o.v + o.wz, o)
+    for (const t of this.trams) if (b.y < 2 && Math.abs(t.x - b.x) < 12 && Math.abs(t.z - b.z) < 12) test(t.x, t.z, t.h, 8.9, 1.2, MASS.tram, Math.sin(t.h) * t.v, Math.cos(t.h) * t.v, null)
     return out
   }
   /** Knocked vehicles slide, settle, and then ease back into their lane. */

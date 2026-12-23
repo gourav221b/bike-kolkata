@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { City } from '../core/city'
 import { Mesher } from './mesher'
+import { east } from './east'
 import { U } from './materials'
 import { signUV } from './paint'
 
@@ -133,6 +135,8 @@ export function landmarks(city: City, solid: THREE.Material) {
     m.color('#3f7a62').lathe([[4.6, 21], [2, 25.2], [2, 26.6], [1.5, 26.8], [0.8, 28.4], [0, 28.6]], 4, 0, 0, 0, true); m.color('#29503f').box(3.2, 0.12, 3.2, 0, 26.8, 0); for (let k = 0; k < 4; k++) { m.push(0, 26.8, 0, (k * Math.PI) / 2); for (let q = -4; q <= 4; q++) m.box(0.05, 0.9, 0.05, q * 0.38, 0, 1.55); m.box(3.1, 0.06, 0.06, 0, 0.85, 1.55); m.pop() } m.color('#3b3f40').cyl(0.06, 7, 0, 28.4, 0, 6)
   })
 
+  east(city, put)
+
   // Tram rails, and the wire above them.
   const r = new Mesher(); for (const line of city.tram) for (let i = 0; i + 3 < line.length; i += 2) {
     const [ax, az, bx, bz] = line.slice(i, i + 4), l = Math.hypot(bx - ax, bz - az), a = Math.atan2(bx - ax, bz - az); if (l < 0.5) continue; r.push((ax + bx) / 2, 0, (az + bz) / 2, a); const onRoad = (x: number, z: number) => { const h = city.nearest(x, z); return !!h && h.d < h.edge.w / 2 + h.edge.walk + 1 }; for (let k = -l / 2 + 1; k < l / 2; k += 2) if (!onRoad((ax + bx) / 2 + Math.sin(a) * k, (az + bz) / 2 + Math.cos(a) * k)) r.color('#7c6f5e').box(2.7, 0.1, 2.02, 0, 0.02, k); r.color('#8f8b85'); for (const s of [-1, 1]) for (let k = -l / 2; k < l / 2; k += 6) { const n = Math.min(6, l / 2 - k), m = k + n / 2; r.box(0.07, onRoad((ax + bx) / 2 + Math.sin(a) * m, (az + bz) / 2 + Math.cos(a) * m) ? 0.018 : 0.17, n + 0.05, s * 0.72, 0, m) }; r.color('#26282a').box(0.025, 0.025, l, 0, 5.4)
@@ -142,35 +146,38 @@ export function landmarks(city: City, solid: THREE.Material) {
   return g
 }
 
-/** Flyovers, carried on piers above the street. You ride underneath. */
-export function flyovers(city: City, solid: THREE.Material) {
-  const m = new Mesher()
-  for (const d of city.over) {
-    const p = d.pts, n = p.length / 2, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1])); const L = cum[n - 1]; if (L < 20) continue
-    // Ends that meet another deck stay up; loose ends come down to the road.
-    const meets = (x: number, z: number) => city.over.some((o) => o !== d && Array.from({ length: o.pts.length / 2 }, (_, i) => Math.hypot(o.pts[i * 2] - x, o.pts[i * 2 + 1] - z)).some((v) => v < 9)), up0 = meets(p[0], p[1]), up1 = meets(p[n * 2 - 2], p[n * 2 - 1]), river = city.nodes.length ? -1950 : 0
-    const at = (s: number) => { let i = 1; while (i < n - 1 && cum[i] < s) i++; const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), dx = p[i * 2] - p[i * 2 - 2], dz = p[i * 2 + 1] - p[i * 2 - 1], l = Math.hypot(dx, dz) || 1, x = p[i * 2 - 2] + dx * t, z = p[i * 2 - 1] + dz * t; const ramp = (v: number) => Math.min(1, Math.max(0, v / Math.min(130, L * 0.45))); const k = Math.min(up0 ? 1 : ramp(s), up1 ? 1 : ramp(L - s)); return { x, z, dx: dx / l, dz: dz / l, y: 7.2 * k * k * (3 - 2 * k) + Math.max(0, Math.min(1, (river - x) / 260)) * 18 } }
-    const step = 6, N = Math.max(2, Math.ceil(L / step)), w = d.w / 2; let a = at(0)
-    for (let i = 1; i <= N; i++) {
-      const b = at((i / N) * L), q = (o: ReturnType<typeof at>, s: number, y: number) => [o.x - o.dz * s, o.y + y, o.z + o.dx * s]
-      if (a.y > 0.5 || b.y > 0.5) { m.color('#5f5e5a').quad(q(a, w, 0), q(b, w, 0), q(b, -w, 0), q(a, -w, 0)); m.color('#a9a598').quad(q(a, -w, -1.1), q(b, -w, -1.1), q(b, w, -1.1), q(a, w, -1.1)); for (const s of [-1, 1]) { const o = (h: ReturnType<typeof at>, k: number, y: number) => q(h, s * (w + k), y); const f = s > 0 ? [a, b] : [b, a]; m.color(i % 2 ? '#e6e8e4' : '#2a5cab').quad(o(f[1], 0.12, -0.2), o(f[0], 0.12, -0.2), o(f[0], 0.12, 0.95), o(f[1], 0.12, 0.95)).quad(o(f[0], -0.12, 0), o(f[1], -0.12, 0), o(f[1], -0.12, 0.95), o(f[0], -0.12, 0.95)); m.color('#b3afa2').quad(o(f[1], 0.12, -1.1), o(f[0], 0.12, -1.1), o(f[0], 0.12, -0.2), o(f[1], 0.12, -0.2)).quad(o(f[0], 0.12, 0.95), o(f[0], -0.12, 0.95), o(f[1], -0.12, 0.95), o(f[1], 0.12, 0.95)) } }
-      if (i % 4 === 0 && b.y > 3.6) { const h = b.y - 1.1; m.push(b.x, 0, b.z, Math.atan2(b.dx, b.dz)); m.color('#b5b0a3').cyl(0.72, h - 0.9, 0, 0, 0, 14).box(d.w * 0.86, 0.9, 1.5, 0, h - 0.9, 0); m.color('#2a5cab').cyl(0.735, 1.1, 0, 0.5, 0, 14); m.pop(); const r = 0.75; city.addSolid(Float32Array.of(b.x - r, b.z - r, b.x + r, b.z - r, b.x + r, b.z + r, b.x - r, b.z + r)) }
-      a = b
-    }
-  }
-  const o = new THREE.Mesh(m.build(), solid); o.castShadow = o.receiveShadow = true; return o
-}
-
 /** The river, both big bridges, and the haze of rooftops beyond the map. */
 export function horizon(city: City, solid: THREE.Material) {
   const g = new THREE.Group(), [x0, z0, x1, z1] = city.bounds
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(16000, 16000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8f8876', roughness: 1 })); base.position.set((x0 + x1) / 2, -2.5, (z0 + z1) / 2); g.add(base)
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(34000, 26000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8f8876', roughness: 1 })); base.position.set((x0 + x1) / 2, -2.5, (z0 + z1) / 2); g.add(base)
   const water = new THREE.MeshStandardMaterial({ color: '#5f6a5c', roughness: 0.16, metalness: 0.1, envMapIntensity: 1.5 }); water.onBeforeCompile = (s) => { s.uniforms.uTime = U.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uTime;').replace('#include <normal_fragment_maps>', 'float fd=1./(1.+length(vViewPosition)*.006); vec2 w=vec2(sin(vWp.x*.9+vWp.z*.35+uTime*1.3)+sin(vWp.x*.37-vWp.z*.8+uTime)+sin(vWp.x*2.3+vWp.z*1.7-uTime*2.1)*.6,sin(vWp.z*1.1-vWp.x*.3+uTime*1.1)+sin(vWp.z*.43+vWp.x*.6-uTime*.8)+sin(vWp.z*2.7-vWp.x*1.3+uTime*1.9)*.6)*.05*fd; normal=normalize(normal+(viewMatrix*vec4(w.x,0.,w.y,0.)).xyz);') }
   for (const r of city.river) { const s = new THREE.Shape(); for (let i = 0; i < r.length; i += 2) i ? s.lineTo(r[i], -r[i + 1]) : s.moveTo(r[i], -r[i + 1]); const o = new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), water); o.position.y = -0.45; o.receiveShadow = true; g.add(o) }
-  const n = 5200, far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 1 }), n), o = new THREE.Object3D(), c = new THREE.Color(); let k = 0, q = 1; const R = () => { const s = Math.sin(q++ * 12.9898) * 43758.5; return s - Math.floor(s) }
-  for (let i = 0; i < 30000 && k < n; i++) { const x = x0 - 1900 + R() * (x1 - x0 + 3700), z = z0 - 1900 + R() * (z1 - z0 + 3700); if (x > x0 - 10 && x < x1 + 20 && z > z0 - 10 && z < z1 + 20) continue; if (city.isWater(x, z) || city.isWater(x + 40, z) || city.isWater(x - 40, z)) continue; const h = R() < 0.05 ? 30 + R() * 50 : 6 + R() * 14; o.position.set(x, -2.6, z); o.rotation.y = R() * 0.5; o.scale.set(14 + R() * 24, h, 14 + R() * 24); o.updateMatrix(); far.setMatrixAt(k, o.matrix); far.setColorAt(k++, c.set(['#c9b79a', '#d8cfba', '#b58a6a', '#a9a598', '#cfc9bb'][Math.floor(R() * 5)])) } far.count = k; far.frustumCulled = false; g.add(far)
+  // Ponds and canals, with a muddy bank down to the water.
+  const pond: THREE.BufferGeometry[] = [], bank = new Mesher(); bank.color('#6d6148')
+  for (const r of city.ponds) {
+    const s = new THREE.Shape(); let A = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) A += r[j] * r[i + 1] - r[i] * r[j + 1]; for (let i = 0; i < r.length; i += 2) i ? s.lineTo(r[i], -r[i + 1]) : s.moveTo(r[i], -r[i + 1]); pond.push(new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2))
+    for (let i = 0; i < r.length; i += 2) { const k = (i + 2) % r.length, a = [r[i], r[i + 1]], b = [r[k], r[k + 1]], [p, q] = A > 0 ? [b, a] : [a, b]; bank.quad([p[0], -0.6, p[1]], [q[0], -0.6, q[1]], [q[0], 0.1, q[1]], [p[0], 0.1, p[1]]) }
+  }
+  if (pond.length) { const o = new THREE.Mesh(mergeGeometries(pond), water); o.position.y = -0.45; o.receiveShadow = true; g.add(o, new THREE.Mesh(bank.build(), solid)) }
   const m = new Mesher(); // Vidyasagar Setu, then Howrah Bridge upriver.
   m.push(-2322, 0, -592, -0.714); m.color('#cfd0c8').box(820, 3, 34, 0, 34); for (const x of [-228, 228]) { for (const s of [-1, 1]) m.box(5, 122, 5, x, 0, s * 17); m.box(4, 5, 34, x, 100).box(4, 5, 34, x, 60); m.color('#d9b64a'); for (const s of [-1, 1]) for (let i = 1; i < 13; i++) for (const d of [-1, 1]) m.tube([[x, 118 - i * 1.6, s * 17], [x + d * i * 17, 37, s * 17]], 0.28, 4, false); m.color('#cfd0c8') } for (let x = -400; x <= 400; x += 80) if (Math.abs(x) > 230) m.box(6, 34, 24, x); m.pop()
   m.push(-226, 0, -3555, 0.5); m.color('#7f888c').box(700, 3, 30, 0, 12); for (const s of [-1, 1]) { for (let i = -20; i <= 20; i++) { const f = (v: number) => { const a = Math.abs(v * 17); return a < 230 ? 40 + 44 * ((a / 230) ** 1.7) : 84 - 58 * (a - 230) / 115 }, a = i * 17, b = (i + 1) * 17; if (i < 20) { m.tube([[a, f(i), s * 14], [b, f(i + 1), s * 14]], 1, 4, false); m.tube([[a, 15, s * 14], [b, f(i + 1), s * 14]], 0.6, 4, false) } m.tube([[a, 15, s * 14], [a, f(i), s * 14]], 0.7, 4, false) } for (const x of [-230, 230]) m.box(5, 86, 4, x, 0, s * 14) } m.pop()
   g.add(new THREE.Mesh(m.build(), solid)); return g
+}
+
+/** Plain rooftops wherever the real buildings are too far away to draw. */
+export class Skyline {
+  mesh: THREE.InstancedMesh; private o = new THREE.Object3D(); private c = new THREE.Color(); private cells = new Map<number, { x: number; z: number; h: number; w: number; d: number; r: number; c: string } | null>(); private wait = 0
+  constructor(private city: City) { this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 1 }), 7000); this.mesh.setColorAt(0, this.c); this.mesh.frustumCulled = false }
+  private cell(i: number, j: number) {
+    const k = (i + 2048) * 4096 + j + 2048; let v = this.cells.get(k); if (v !== undefined) return v
+    let q = k % 99991; const R = () => { const s = Math.sin(q++ * 12.9898) * 43758.5; return s - Math.floor(s) }, G = 72, x = (i + 0.15 + R() * 0.7) * G, z = (j + 0.15 + R() * 0.7) * G, c = this.city, wild = x > 4300 && x < 8300 && z > -900 // the wetlands
+    const wet = [[0, 0], [38, 0], [-38, 0], [0, 38], [0, -38]].some(([a, b]) => c.isWater(x + a, z + b)); v = wet || c.isGreen(x, z) || R() < (wild ? 0.9 : 0.12) ? null : { x, z, h: R() < (x > 9500 ? 0.3 : 0.05) ? 30 + R() * 45 : 5 + R() * 13, w: 14 + R() * 24, d: 14 + R() * 24, r: R() * 0.5, c: ['#c9b79a', '#d8cfba', '#b58a6a', '#a9a598', '#cfc9bb'][Math.floor(R() * 5)] }; this.cells.set(k, v); return v
+  }
+  /** Redraws now and then, leaving out squares where the real thing is up. */
+  update(x: number, z: number, shown: (x: number, z: number) => boolean, now = false) {
+    if (!now && --this.wait > 0) return; this.wait = 45; const G = 72, n = 47, i0 = Math.floor(x / G), j0 = Math.floor(z / G); let k = 0
+    for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) { if (k >= 7000) break; const b = this.cell(i, j); if (!b || Math.hypot(b.x - x, b.z - z) > 3300 || shown(b.x, b.z)) continue; this.o.position.set(b.x, -2.6, b.z); this.o.rotation.y = b.r; this.o.scale.set(b.w, b.h, b.d); this.o.updateMatrix(); this.mesh.setMatrixAt(k, this.o.matrix); this.mesh.setColorAt(k++, this.c.set(b.c)) }
+    this.mesh.count = k; this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true
+  }
 }

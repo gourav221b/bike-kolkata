@@ -10,10 +10,10 @@ export const LEGS = 5, SHORTEST = 1900, LONGEST = 3300, GATE = 6.5
 
 export function course(c: City, day: string): Course {
   let q = Math.floor(hash([...day].reduce((s, k) => (s * 31 + k.charCodeAt(0)) % 99991, 7)) * 1e6); const R = () => hash(q++ * 2.37), r = new Router(c)
-  const good = c.edges.filter((e) => e.w >= 7.5 && e.len > 60 && e.name && !c.underDeck(...(Object.values(c.at(e, e.len / 2)).slice(0, 2) as [number, number]), 4))
+  const good = c.edges.filter((e) => !e.y && Math.abs(e.pts[0]) < 2050 && e.w >= 7.5 && e.len > 60 && e.name && !c.underDeck(...(Object.values(c.at(e, e.len / 2)).slice(0, 2) as [number, number]), 4))
   for (let tries = 0; ; tries++) {
     const first = good[Math.floor(R() * good.length)], points: Course['points'] = [], used = new Set([first.id]); let e = first, len = 0
-    const add = () => { const p = c.at(e, e.len / 2); points.push({ x: p.x, z: p.z, name: e.name }); r.aim(p.x, p.z) }; add()
+    const add = () => { const p = c.at(e, e.len / 2); points.push({ x: p.x, z: p.z, name: e.name }); r.aim(p.x, p.z, 1200) }; add()
     for (let leg = 0; leg < LEGS; leg++) { const near = good.filter((o) => !used.has(o.id) && r.to(o) > 380 && r.to(o) < 640 && points.every((p) => { const m = c.at(o, o.len / 2); return Math.hypot(m.x - p.x, m.z - p.z) > 230 })); if (!near.length) break; e = near[Math.floor(R() * near.length)]; used.add(e.id); const m = c.at(e, e.len / 2); len += r.route(m.x, m.z).len; add() }
     if (points.length !== LEGS + 1 || len < SHORTEST || len > LONGEST) { if (tries > 200) throw new Error('no course'); continue }
     r.aim(points[1].x, points[1].z); const way = r.route(points[0].x, points[0].z).pts; let i = 2; while (i + 3 < way.length && Math.hypot(way[i] - way[0], way[i + 1] - way[1]) < 9) i += 2

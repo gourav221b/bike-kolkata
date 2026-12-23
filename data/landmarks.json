@@ -13,5 +13,13 @@
   {"id": "esplanade", "name": "Esplanade tram depot", "bn": "এসপ্ল্যানেড ট্রাম ডিপো", "lat": 22.563167, "lon": 88.350077, "clear": 0, "find": 40, "line": "Electric trams have crossed the Maidan from here since 1902."},
   {"id": "eden", "name": "Eden Gardens", "bn": "ইডেন গার্ডেন্স", "lat": 22.564608, "lon": 88.343313, "clear": 120, "find": 140, "line": "On a match day you can hear the score from here."},
   {"id": "rajbhavan", "name": "Raj Bhavan", "bn": "রাজভবন", "lat": 22.567298, "lon": 88.347428, "clear": 0, "find": 85, "line": "Built so a Governor-General could feel at home. The home was in Derbyshire."},
-  {"id": "grand", "name": "The Oberoi Grand", "bn": "দ্য ওবেরয় গ্র্যান্ড", "lat": 22.56165, "lon": 88.350975, "clear": 0, "find": 50, "line": "Behind that long white arcade, a courtyard the traffic never hears about."}
+  {"id": "grand", "name": "The Oberoi Grand", "bn": "দ্য ওবেরয় গ্র্যান্ড", "lat": 22.56165, "lon": 88.350975, "clear": 0, "find": 50, "line": "Behind that long white arcade, a courtyard the traffic never hears about."},
+  {"id": "sciencecity", "name": "Science City", "bn": "সায়েন্স সিটি", "lat": 22.54085, "lon": 88.3952, "clear": 62, "find": 150, "line": "Every child in Bengal has been brought here on a school bus, and come home with a paper hat."},
+  {"id": "chingrighata", "name": "Chingrighata crossing", "bn": "চিংড়িঘাটা মোড়", "lat": 22.5568, "lon": 88.4117, "clear": 0, "find": 70, "line": "Three roads, one signal, and an office deadline on every side of it."},
+  {"id": "niccopark", "name": "Nicco Park", "bn": "নিক্কো পার্ক", "lat": 22.57098, "lon": 88.42081, "clear": 34, "find": 120, "line": "The big wheel has been going round since 1991. So has the queue."},
+  {"id": "collegemore", "name": "College More", "bn": "কলেজ মোড়", "lat": 22.57487, "lon": 88.43383, "clear": 0, "find": 55, "line": "Ten thousand software engineers cross here at six, all of them looking at their phones."},
+  {"id": "technopolis", "name": "Technopolis", "bn": "টেকনোপলিস", "lat": 22.57969, "lon": 88.43788, "clear": 0, "find": 75, "line": "The glass end of Sector V. Lunch is still from a cart outside."},
+  {"id": "axismall", "name": "Axis Mall", "bn": "অ্যাক্সিস মল", "lat": 22.57977, "lon": 88.45997, "clear": 0, "find": 80, "line": "Air conditioning, a food court, and somebody trying to park a scooter on the pavement."},
+  {"id": "gate", "name": "Biswa Bangla Gate", "bn": "বিশ্ব বাংলা গেট", "lat": 22.57864, "lon": 88.47181, "clear": 40, "find": 95, "line": "Two arches 55 metres high, and people eating dinner in a ring halfway up."},
+  {"id": "ecopark", "name": "Eco Park", "bn": "ইকো পার্ক", "lat": 22.59424, "lon": 88.46652, "clear": 16, "find": 150, "line": "Seven wonders of the world, all within ten minutes of each other and a boating lake."}
 ]

@@ -8,7 +8,7 @@ import { onForecourt } from '../sim/errands'
 import { atPandal } from '../sim/days'
 
 type Kind = 'rain' | 'banyan' | 'neem' | 'casuarina' | 'palm'
-interface Tree { x: number; z: number; k: Kind; s: number; r: number }
+export interface Tree { x: number; z: number; k: Kind; s: number; r: number }
 const LEAF: Record<Kind, 'leaf-ash' | 'leaf-aspen' | 'leaf-pine' | 'palm'> = { rain: 'leaf-ash', banyan: 'leaf-aspen', neem: 'leaf-ash', casuarina: 'leaf-pine', palm: 'palm' }
 const TINT: Record<Kind, string> = { rain: '#c8d2a0', banyan: '#b4c894', neem: '#dfe3a6', casuarina: '#b9c8a8', palm: '#a4b26a' }
 
@@ -38,32 +38,35 @@ function model(k: Kind, far: boolean) {
 }
 
 export class Trees {
-  group = new THREE.Group(); list: Tree[] = []; private sets: { k: Kind; far: boolean; wood: THREE.InstancedMesh; leaf: THREE.InstancedMesh }[] = []
+  group = new THREE.Group(); private blocks: { x: number; z: number; list: Tree[] }[] = []; private sets: { k: Kind; far: boolean; wood: THREE.InstancedMesh; leaf: THREE.InstancedMesh }[] = []
   private at = new THREE.Vector2(1e9, 0); private o = new THREE.Object3D(); private c = new THREE.Color()
-  constructor(city: City, assets: Models, private reach: number) {
+  constructor(private city: City, assets: Models, private reach: number) {
     const solid = new THREE.MeshStandardMaterial({ map: assets.tex.bark, vertexColors: true, roughness: 0.95 })
-    let q = 1; const R = () => hash(q++ * 3.11), add = (x: number, z: number, k: Kind, s = 0.8 + R() * 0.45) => {
-      const h = city.nearest(x, z); if (h && h.d < h.edge.w / 2 + 1) return; if (city.blocked(x, z) || city.isWater(x, z) || city.underDeck(x, z, 6) || onForecourt(x, z, 3) || atPandal(x, z, 2)) return
-      if (city.places.some((p) => p.id !== 'casuarina' && p.id !== 'parkstreet' && p.id !== 'cemetery' && Math.hypot(p.x - x, p.z - z) < p.find * (p.id === 'fort' ? 0.72 : 0.92))) return
-      if (city.tram.some((t) => { for (let i = 0; i + 3 < t.length; i += 2) { const dx = t[i + 2] - t[i], dz = t[i + 3] - t[i + 1], u = Math.max(0, Math.min(1, ((x - t[i]) * dx + (z - t[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(t[i] + dx * u - x, t[i + 1] + dz * u - z) < 5) return true } return false })) return
-      this.list.push({ x, z, k, s, r: R() * 6.28 })
-    }
-    for (const e of city.edges) for (const sd of [-1, 1]) for (let s = 14; s < e.len - 12; s += 9 + R() * 5) {
-      const p = city.at(e, s), off = e.w / 2 + e.walk + 2.2, x = p.x - p.dz * off * sd, z = p.z + p.dx * off * sd
-      if (city.isGreen(x, z)) { if (R() < 0.82) add(x, z, e.name === 'Casuarina Avenue' ? 'casuarina' : e.w > 20 ? (R() < 0.7 ? 'rain' : 'neem') : (['rain', 'banyan', 'neem', 'neem'] as const)[Math.floor(R() * 4)]) }
-      else if (e.walk > 2.5 && R() < (e.name === 'Park Street' ? 0.12 : 0.3)) { const o = e.w / 2 + 1; add(p.x - p.dz * (o + 0.2) * sd, p.z + p.dx * (o + 0.2) * sd, R() < 0.85 ? 'neem' : 'palm', 0.62 + R() * 0.25) }
-    }
-    const [x0, z0, x1, z1] = city.bounds
-    for (let i = 0; i < 9000 && this.list.length < 4200; i++) { const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0); if (!city.isGreen(x, z)) continue; const grove = Math.sin(x * 0.011 + 1) * Math.cos(z * 0.013) + Math.sin(x * 0.004 - z * 0.006); if (grove > 0.72 || R() < 0.05) add(x, z, (['rain', 'neem', 'banyan', 'palm'] as const)[Math.floor(R() * 3.3)]) }
     const mats = Object.fromEntries((['leaf-ash', 'leaf-aspen', 'leaf-pine', 'palm'] as const).map((k) => [k, leafMaterial(k === 'palm' ? leafCard('palm') : assets.tex[k])]))
     for (const far of [false, true]) for (const k of ['rain', 'banyan', 'neem', 'casuarina', 'palm'] as Kind[]) {
       const g = model(k, far), n = far ? 1400 : 130, wood = new THREE.InstancedMesh(g.wood, solid, n), leaf = new THREE.InstancedMesh(g.leaf, mats[LEAF[k]].m, n); leaf.customDepthMaterial = mats[LEAF[k]].d; leaf.setColorAt(0, this.c.set('#fff'))
       for (const o of [wood, leaf]) { o.frustumCulled = false; o.castShadow = !far; o.receiveShadow = !far; this.group.add(o) } this.sets.push({ k, far, wood, leaf })
     }
   }
+  /** Plants one block, once the buildings around it are known. */
+  grow(block: string) {
+    const city = this.city, S = city.tile * city.block, [bi, bj] = block.split('_').map(Number), x0 = bi * S, z0 = bj * S, list: Tree[] = []; let q = Math.abs(bi * 7919 + bj * 104729) % 65521 + 1; const R = () => hash(q++ * 3.11), add = (x: number, z: number, k: Kind, s = 0.8 + R() * 0.45) => {
+      const h = city.nearest(x, z); if (h && h.d < h.edge.w / 2 + 1) return; if (city.blocked(x, z) || city.isWater(x, z) || city.underDeck(x, z, 6) || onForecourt(x, z, 3) || atPandal(x, z, 2)) return
+      if (city.places.some((p) => p.id !== 'casuarina' && p.id !== 'parkstreet' && p.id !== 'cemetery' && Math.hypot(p.x - x, p.z - z) < p.find * (p.id === 'fort' ? 0.72 : 0.92))) return
+      if (x < 2500 && city.tram.some((t) => { for (let i = 0; i + 3 < t.length; i += 2) { const dx = t[i + 2] - t[i], dz = t[i + 3] - t[i + 1], u = Math.max(0, Math.min(1, ((x - t[i]) * dx + (z - t[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(t[i] + dx * u - x, t[i + 1] + dz * u - z) < 5) return true } return false })) return
+      list.push({ x, z, k, s, r: R() * 6.28 })
+    }
+    for (const e of city.edgesIn(x0, z0, x0 + S, z0 + S)) if (!e.y) for (const sd of [-1, 1]) for (let s = 14; s < e.len - 12; s += 9 + R() * 5) {
+      const p = city.at(e, s); if (p.x < x0 || p.x >= x0 + S || p.z < z0 || p.z >= z0 + S) continue; const off = e.w / 2 + e.walk + 2.2, x = p.x - p.dz * off * sd, z = p.z + p.dx * off * sd
+      if (city.isGreen(x, z)) { if (R() < 0.82) add(x, z, e.name === 'Casuarina Avenue' ? 'casuarina' : e.w > 20 ? (R() < 0.7 ? 'rain' : 'neem') : (['rain', 'banyan', 'neem', 'neem'] as const)[Math.floor(R() * 4)]) }
+      else if (e.walk > 2.5 && R() < (e.name === 'Park Street' ? 0.12 : 0.3)) { const o = e.w / 2 + 1; add(p.x - p.dz * (o + 0.2) * sd, p.z + p.dx * (o + 0.2) * sd, R() < 0.85 ? 'neem' : 'palm', 0.62 + R() * 0.25) }
+    }
+    for (let i = 0; i < 280; i++) { const x = x0 + R() * S, z = z0 + R() * S; if (!city.isGreen(x, z)) continue; const grove = Math.sin(x * 0.011 + 1) * Math.cos(z * 0.013) + Math.sin(x * 0.004 - z * 0.006); if (grove > 0.72 || R() < 0.05) add(x, z, (['rain', 'neem', 'banyan', 'palm'] as const)[Math.floor(R() * 3.3)]) }
+    this.blocks.push({ x: x0 + S / 2, z: z0 + S / 2, list }); this.at.set(1e9, 0); return list
+  }
   update(x: number, z: number) {
     if (Math.hypot(this.at.x - x, this.at.y - z) < 14) return; this.at.set(x, z); const n = this.sets.map(() => 0)
-    for (const t of this.list) {
+    const half = (this.city.tile * this.city.block) / 2 + this.reach; for (const b of this.blocks) if (Math.abs(b.x - x) < half && Math.abs(b.z - z) < half) for (const t of b.list) {
       const d = Math.hypot(t.x - x, t.z - z); if (d > this.reach) continue; const i = this.sets.findIndex((s) => s.k === t.k && s.far === d > 95), s = this.sets[i]; if (n[i] >= s.leaf.instanceMatrix.count) continue
       this.o.position.set(t.x, 0.05, t.z); this.o.rotation.y = t.r; this.o.scale.setScalar(t.s); this.o.updateMatrix(); s.wood.setMatrixAt(n[i], this.o.matrix); s.leaf.setMatrixAt(n[i], this.o.matrix); s.leaf.setColorAt(n[i]++, this.c.set(TINT[t.k]).multiplyScalar(1.25 + hash(t.r) * 0.5))
     }

@@ -1,6 +1,6 @@
 import type { Bike } from '../core/bike'
-import type { Tiles } from '../render/tiles'
-import type { Trees } from '../render/trees'
+import type { Dressing } from '../render/tiles'
+import type { Tree } from '../render/trees'
 import { VLEN } from '../render/vehicles'
 import { PANDALS } from './days'
 
@@ -13,9 +13,11 @@ export class Things {
   private grid = new Map<string, Thing[]>()
   /** The pandals only stand during Durga Puja. */
   puja = false
-  constructor(tiles: Tiles, trees: Trees) {
-    const along = (x: number, z: number, ry: number, half: number, r: number, m: number, s: Stuff) => { const n = Math.max(0, Math.ceil((half - r) / r)); for (let k = -n; k <= n; k++) { const d = n ? (k / n) * (half - r) : 0; this.add({ x: x + Math.sin(ry) * d, z: z + Math.cos(ry) * d, r, m, s, at: -9 }) } }
-    for (const p of tiles.fixed) {
+  private along(x: number, z: number, ry: number, half: number, r: number, m: number, s: Stuff) { const n = Math.max(0, Math.ceil((half - r) / r)); for (let k = -n; k <= n; k++) { const d = n ? (k / n) * (half - r) : 0; this.add({ x: x + Math.sin(ry) * d, z: z + Math.cos(ry) * d, r, m, s, at: -9 }) } }
+  /** Adds what stands in one block. */
+  fill(d: Dressing, trees: Tree[]) {
+    const along: Things['along'] = (...a) => this.along(...a)
+    for (const p of d.fixed) {
       const wide = p.ry + Math.PI / 2
       if (p.t === 'lamp' || p.t === 'pole' || p.t === 'signal') this.add({ x: p.x, z: p.z, r: 0.12, m: Infinity, s: 'metal', at: -9 })
       else if (p.t === 'tube') this.add({ x: p.x, z: p.z, r: 0.3, m: Infinity, s: 'metal', at: -9 })
@@ -27,8 +29,10 @@ export class Things {
       else if (p.t === 'stop') along(p.x + Math.sin(p.ry) * 0.6, p.z + Math.cos(p.ry) * 0.6, wide, 2.1, 0.22, Infinity, 'metal')
       else if (p.t === 'rail') { const l = Math.hypot(p.a!, p.b!); along(p.x + p.a! / 2, p.z + p.b! / 2, Math.atan2(p.a!, p.b!), l / 2, 0.12, Infinity, 'metal') }
     }
-    for (const t of trees.list) this.add({ x: t.x, z: t.z, r: TRUNK[t.k] * t.s, m: Infinity, s: 'wood', at: -9 })
-    for (const p of tiles.parked) { if (p.t === 'cart') { along(p.x, p.z, p.ry + Math.PI / 2, 1.05, 0.72, 160, 'stall'); continue } const big = p.t === 'taxi' || p.t === 'car' || p.t === 'nano', w = big ? 0.8 : p.t === 'auto' ? 0.62 : p.t === 'rickshaw' ? 0.55 : 0.3; along(p.x, p.z, p.ry, VLEN[p.t] / 2, w, big ? 1100 : p.t === 'auto' ? 340 : p.t === 'rickshaw' ? 95 : 125, 'car') }
+    for (const t of trees) this.add({ x: t.x, z: t.z, r: TRUNK[t.k] * t.s, m: Infinity, s: 'wood', at: -9 })
+    for (const p of d.parked) { if (p.t === 'cart') { along(p.x, p.z, p.ry + Math.PI / 2, 1.05, 0.72, 160, 'stall'); continue } const big = p.t === 'taxi' || p.t === 'car' || p.t === 'nano', w = big ? 0.8 : p.t === 'auto' ? 0.62 : p.t === 'rickshaw' ? 0.55 : 0.3; along(p.x, p.z, p.ry, VLEN[p.t] / 2, w, big ? 1100 : p.t === 'auto' ? 340 : p.t === 'rickshaw' ? 95 : 125, 'car') }
+  }
+  constructor() {
     for (const p of PANDALS) { const s = Math.sin(p.ry), c = Math.cos(p.ry); for (const [x0, z0, x1, z1] of [[-7.5, -4.6, 7.5, -4.6], [-7.5, -4.6, -7.5, 3], [7.5, -4.6, 7.5, 3], [-7.6, 3, -3.2, 3], [3.2, 3, 7.6, 3], [-3, -2.6, 3, -2.6]]) { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4); for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n, z = z0 + ((z1 - z0) * k) / n; this.add({ x: p.x + x * c + z * s, z: p.z - x * s + z * c, r: 0.3, m: Infinity, s: 'wood', at: -9, puja: true }) } } }
   }
   private add(t: Thing) { const k = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`; const l = this.grid.get(k); if (l) l.push(t); else this.grid.set(k, [t]) }
@@ -38,6 +42,7 @@ export class Things {
   /** Bounces the bike off whatever it touches. Returns the hardest knock, as a change of speed. */
   hit(b: Bike): { dv: number; s: Stuff; x: number; z: number } | null {
     let out: { dv: number; s: Stuff; x: number; z: number } | null = null
+    if (b.y > 1.2) return null // up on a flyover
     for (const t of this.near(b.x, b.z)) for (const p of b.body()) {
       const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz), over = p.r + t.r - d; if (over <= 0) continue
       const nx = d > 1e-4 ? dx / d : -Math.sin(b.heading), nz = d > 1e-4 ? dz / d : Math.cos(b.heading); b.x += nx * over; b.z += nz * over

@@ -19,7 +19,12 @@
   "Lansdowne Road (Sarat Bose Road)": "Sarat Bose Road",
   "Lee ROad (OC Ganguly Street)": "Lee Road",
   "Lee Road (OC Ganguly Street)": "Lee Road",
-  "Ballygunge Circular Road (Pramatesh Barua Sarani)": "Ballygunge Circular Road"
+  "Ballygunge Circular Road (Pramatesh Barua Sarani)": "Ballygunge Circular Road",
+  "Acharya Jagadish Chandra Bose Flyover": "AJC Bose Flyover",
+  "Acharya Jagadish Chandra Bose Flyover Ramp": "AJC Bose Flyover",
+  "J.B.S. Haldane Avenue": "JBS Haldane Avenue",
+  "Maa Flyover Ramp": "Maa Flyover",
+  "Vidyasagar Flyover Ramp": "Vidyasagar Flyover"
  },
  "bn": {
   "Park Street": "পার্ক স্ট্রিট",
@@ -83,6 +88,23 @@
   "Princep Street": "প্রিন্সেপ স্ট্রিট",
   "Hogg Street": "হগ স্ট্রিট",
   "Belvedere Road": "বেলভেডিয়ার রোড",
-  "Indian Mirror Street": "ইন্ডিয়ান মিরর স্ট্রিট"
+  "Indian Mirror Street": "ইন্ডিয়ান মিরর স্ট্রিট",
+  "Maa Flyover": "মা উড়ালপুল",
+  "Maa Flyover Ramp": "মা উড়ালপুল",
+  "Eastern Metropolitan Bypass": "ইস্টার্ন মেট্রোপলিটান বাইপাস",
+  "Biswa Bangla Sarani": "বিশ্ব বাংলা সরণি",
+  "Salt Lake Bypass": "সল্ট লেক বাইপাস",
+  "Parama Circle": "পরমা আইল্যান্ড",
+  "Street Number 13": "স্ট্রিট নম্বর ১৩",
+  "AJC Bose Flyover": "এ জে সি বোস উড়ালপুল",
+  "Chingrighata Flyover": "চিংড়িঘাটা উড়ালপুল",
+  "Park Street Flyover": "পার্ক স্ট্রিট উড়ালপুল",
+  "Vidyasagar Flyover": "বিদ্যাসাগর উড়ালপুল",
+  "Major Arterial Road": "মেজর আর্টেরিয়াল রোড",
+  "Don Bosco Circle": "ডন বস্কো সার্কেল",
+  "Suhrawardy Avenue": "সোহরাওয়ার্দী অ্যাভিনিউ",
+  "Darga Road": "দরগা রোড",
+  "Basanti Highway": "বাসন্তী হাইওয়ে",
+  "Canal South Road": "ক্যানাল সাউথ রোড"
  }
 }

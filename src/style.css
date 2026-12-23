@@ -8,11 +8,15 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 
 /* Title: painted the way a bus or a lorry is lettered here. */
 #title { position: fixed; left: var(--edge); bottom: max(2.25rem, env(safe-area-inset-bottom)); max-width: min(46rem, calc(100vw - 2.5rem)) }
-h1 { font: 400 clamp(5.4rem, 19vw, 15rem)/.86 var(--hand); color: var(--taxi); text-shadow: 1px 1px 0 var(--letterbox), 2px 2px 0 var(--letterbox), 3px 3px 0 var(--letterbox), 4px 4px 0 var(--letterbox), 5px 5px 0 var(--letterbox), 6px 6px 0 var(--letterbox), 8px 9px 0 var(--enamel) }
+h1 { font: 400 clamp(4.6rem, min(17vw, 27vh), 13rem)/.86 var(--hand); color: var(--taxi); text-shadow: 1px 1px 0 var(--letterbox), 2px 2px 0 var(--letterbox), 3px 3px 0 var(--letterbox), 4px 4px 0 var(--letterbox), 5px 5px 0 var(--letterbox), 6px 6px 0 var(--letterbox), 8px 9px 0 var(--enamel) }
 h1 span { display: block } h1 .en { font-size: .36em; line-height: 1.1; color: var(--plate); padding-left: .12em; text-shadow: 1px 1px 0 var(--enamel), 2px 2px 0 var(--enamel), 3px 3px 0 var(--enamel), 4px 4px 0 var(--enamel) }
 #title p { margin: 1rem 0 1.4rem; max-width: 34ch; font-size: 1.22rem; line-height: 1.35; font-weight: 600; color: var(--plate); text-shadow: 0 1px 2px #1a2436, 0 0 18px #1a2436aa }
 #start { display: none; background: var(--letterbox); color: var(--plate); font-size: 1.32rem; font-weight: 700; padding: .72rem 1.7rem .62rem; border: 3px solid var(--plate); box-shadow: 0 0 0 3px var(--letterbox) } #start:hover { background: #a81e14 } .ready #start { display: inline-block }
 #title #status { margin: 0 0 .5rem; font-size: 1rem } .ready #status, .ready #track, .failed #track { display: none }
+#starts { border: 0; padding: 0; margin: 0 0 1.4rem; display: grid; grid-template-columns: repeat(3, minmax(0, 13.5rem)); gap: 4px } #starts legend { padding: 0 0 .4rem; color: var(--plate); font-weight: 700; text-shadow: 0 1px 2px #1a2436, 0 0 14px #1a2436aa }
+#starts label { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: .5rem; align-items: baseline; padding: .5rem .8rem .4rem; background: var(--enamel); color: var(--plate); cursor: pointer; border-left: 6px solid transparent } #starts label:hover { background: var(--enamel-lit) } #starts label:has(:checked) { background: var(--plate); color: var(--ink); border-left-color: var(--letterbox) } #starts label:has(:focus-visible) { outline: 3px solid var(--taxi); outline-offset: 2px }
+#starts input { position: absolute; opacity: 0 } #starts b { grid-area: 1 / 1; font-weight: 700; font-size: 1.08rem } #starts span { grid-area: 1 / 2; font-weight: 600; font-size: .95rem } #starts small { grid-column: 1 / -1; font-size: .92rem; line-height: 1.25 }
+#wait { position: fixed; z-index: 4; inset: 0; display: grid; place-items: center; background: var(--enamel); color: var(--taxi); font: 400 clamp(2rem, 6vw, 3.6rem)/1.2 var(--hand); text-align: center; padding: 2rem }
 #track { width: 16rem; height: 8px; background: var(--enamel); border: 2px solid var(--plate) } #progress { height: 100%; background: var(--taxi); transform: scaleX(0); transform-origin: left; transition: transform .25s }
 #credits-link { position: fixed; right: 1.25rem; bottom: max(1.25rem, env(safe-area-inset-bottom)); color: var(--plate); font-weight: 600; text-shadow: 0 1px 3px #000a }
 .riding #title, .riding #credits-link { display: none }
@@ -82,6 +86,8 @@ nav { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1.25r
   #where { width: 8.4rem } #plate-bn { font-size: 1.08rem } #plate-en { font-size: .88rem } #meter div { min-width: 5.2rem } #meter .big { min-width: 5.4rem } #meter .big dd { font-size: 2.7rem }
   #map[open] { grid-template: auto 42% 1fr / 1fr } #hints { top: 4.4rem }
 }
+@media (max-width: 640px) { #starts { grid-template-columns: 1fr 1fr } #starts small { display: none } #starts label { grid-template-columns: 1fr; padding: .4rem .6rem .3rem } #starts span { grid-area: 2 / 1 } }
+@media (max-height: 700px) { #title p { margin: .5rem 0 .7rem } #starts { margin-bottom: .8rem } #starts small { display: none } }
 @media (max-height: 560px) { h1 { font-size: 6.4rem } #title p { margin: .5rem 0 .8rem } .touch #stick { bottom: 7.2rem } #where { width: 9rem } #mini { aspect-ratio: 2/1 } .touch #bell { bottom: 10.6rem } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important } }
 

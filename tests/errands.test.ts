@@ -1,15 +1,14 @@
 // Plays the errands: parcels, petrol and money.
-import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { City } from '../src/core/city'
+import { city } from './city'
 import { Bike, KINDS } from '../src/core/bike'
 import { Errands, onForecourt, PRICE, PUMPS, TANK } from '../src/sim/errands'
 
-const city = new City(JSON.parse(readFileSync('public/data/city.json', 'utf8'))), dt = 1 / 60
+const dt = 1 / 60
 const rider = (kind: 'cycle' | 'jupiter') => { const b = new Bike(city); b.kind = KINDS[kind]; return b }
 
 test('every parcel can be collected and delivered, wherever it is going', () => {
-  for (let seed = 0; seed < 12; seed++) { const g = new Errands(city, seed * 50); expect(g.shops.length).toBe(7)
+  for (let seed = 0; seed < 12; seed++) { const g = new Errands(city, seed * 50); expect(g.shops.length).toBe(11)
     for (const s of g.shops) {
       const b = rider('cycle'); expect(city.blocked(s.x, s.z)).toBe(false); b.place(s.x, s.z, 0); for (let i = 0; i < 400 && !g.job; i++) g.step(dt, b, 0, false)
       const j = g.job!; expect(j, s.id).toBeTruthy(); expect(city.blocked(j.to.x, j.to.z)).toBe(false); expect(j.pay).toBeGreaterThan(80)

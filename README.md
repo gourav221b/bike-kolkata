@@ -1,6 +1,6 @@
 # Kolkata by bicycle
 
-A first-person bicycle ride through central Kolkata, in the browser. Fly in over the Maidan, land on a black roadster in Park Street, and go where you like: Chowringhee, Red Road, New Market, Victoria Memorial.
+A first-person ride through Kolkata, in the browser, on a black roadster or a TVS Jupiter. Start in Park Street, at Victoria Memorial, up on the Maa flyover, or out in Sector V, New Town or Eco Park. It is one map, so you can ride from any of them to any other.
 
 ![Riding down Park Street](public/share.jpg)
 
@@ -28,13 +28,19 @@ Drag to look around. On a phone, use the on-screen stick and bell.
 
 Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenStreetMap data, cut from a Humanitarian OpenStreetMap Team export of September 2025 (`data/osm-streets.json`, Open Database License).
 
-- **Building outlines are real**, from Overture Maps (`data/buildings.json`, Open Database License): OpenStreetMap, Google Open Buildings and Microsoft combined.
+- **Building outlines are real**, from Overture Maps (`data/buildings.json.gz`, Open Database License): OpenStreetMap, Google Open Buildings and Microsoft combined.
 - **Most heights are estimated** from plot size and neighbourhood, because few are recorded. `KNOWN` in `scripts/build-map.mjs` sets storeys and finish for famous buildings, so add to it freely.
 - **Most facades are invented.** Park Mansions, Queens Mansion, Stephen Court, the Metropolitan Building, both Asiatic Society buildings, Tata Centre, New Market and the Indian Museum are drawn after openly licensed photographs (listed in the credits). To add one, give it a finish in `KNOWN` or `UNNAMED` in `scripts/build-map.mjs`, a sheet in `src/render/paint.ts` and an entry in `OWN` in `src/render/tiles.ts`. Please don't trace Google Street View: its terms forbid it.
 - **Streets** are narrowed where the real walls leave less room than their class suggests.
 - The river bank and park edges (`data/areas.json`) are traced by hand, and landmark positions (`data/landmarks.json`) are placed by eye against the streets.
 
-`npm run map:build` turns these into `public/data/city.json`. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first. For newer buildings, follow the note at the top of `scripts/import-buildings.py`.
+The area covered is drawn in `scripts/area.py`. To add a neighbourhood, add a shape there, run both importers and build the map again.
+
+**Flyovers can be ridden.** `scripts/build-map.mjs` works out a height for every point of a raised street: it climbs from where it meets the ground no faster than a real ramp does, and arches over anything it crosses. Streets are moved out from under the solid part of a ramp. `City.height`, `City.deck` and `City.keep` in `src/core/city.ts` then hold a rider at the right level and behind the parapets.
+
+**The city loads as you ride.** Streets, water and parks are one file, `public/data/city.json`. Ground and buildings are split into 176 squares in `public/data/blocks`, which `src/core/blocks.ts` fetches as you get near. A square is only drawn once the ones around it have arrived, so nothing is built without knowing its neighbours.
+
+`npm run map:build` turns the source files into all of these. It takes about five minutes; add `-- --look` to check the streets and flyovers alone in half a minute. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first. For newer buildings, follow the note at the top of `scripts/import-buildings.py`.
 
 ## Models
 
@@ -95,7 +101,7 @@ Inspired by [Ride a bike through New York](https://bikenyc.netlify.app/) by Anmo
 
 The code is under the MIT License (see `LICENSE`). These parts keep their own terms:
 
-- **Map data** in `data/osm-streets.json`, `data/buildings.json` and `public/data/city.json`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
+- **Map data** in `data/osm-streets.json`, `data/buildings.json.gz`, `data/nature.json` and `public/data`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
 - **All the vehicles, the bhelpuri cart, the saree wearer and the man in a dhoti** in `public/models`: CC BY 4.0, so their makers must be credited.
 - **Voices** in `public/audio`: CC BY-SA 4.0.
 - **People, goats and dogs**: MIT, © Microsoft. **Leaves**: MIT, © Daniel Greenheck. **Bark**: CC0.

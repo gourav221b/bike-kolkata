@@ -7,10 +7,13 @@ import { onForecourt } from '../sim/errands'
 import { atPandal } from '../sim/days'
 
 export type PropType = 'lamp' | 'pole' | 'tea' | 'hawker' | 'bin' | 'tube' | 'bench' | 'stop' | 'signal' | 'plate' | 'metro' | 'festoon' | 'rail'
-export interface Prop { t: PropType; x: number; z: number; ry: number; s: number; a?: number; b?: number }
+export interface Prop { t: PropType; x: number; z: number; ry: number; s: number; a?: number; b?: number; y?: number }
 export interface Parked { t: 'taxi' | 'car' | 'nano' | 'cart' | 'rickshaw' | 'auto' | 'scooter' | 'motorbike'; x: number; z: number; ry: number; s: number }
 export interface Lights { pools: number[]; bulbs: number[]; tint: number[]; size: number[] }
-interface Tile { x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; blds: Building[]; props: Prop[]; near?: THREE.Group; nearGeo: THREE.BufferGeometry[] }
+interface Signal { x: number; z: number; ry: number; n: number; e: number }
+/** Everything standing about in one block. */
+export interface Dressing { x: number; z: number; fixed: Prop[]; parked: Parked[]; lamps: { x: number; y: number; z: number }[]; signals: Signal[] }
+interface Tile { block: string; done?: boolean; x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; blds: Building[]; props: Prop[]; near?: THREE.Group; nearGeo: THREE.BufferGeometry[] }
 
 const PLASTER = ['#ffffff', '#fff1d8', '#ffdccb', '#dff0dc', '#d6e8f4', '#ffffff', '#f7cdb4', '#eef0f2', '#c4e0dc', '#ffe0a8', '#e8d6ee']
 
@@ -23,37 +26,65 @@ const OWN: Record<string, Own> = {
 }
 
 export class Tiles {
-  group = new THREE.Group(); parked: Parked[] = []; private map = new Map<string, Tile>(); private frame = 0
+  group = new THREE.Group(); private map = new Map<string, Tile>(); private frame = 0
   plates: [string, string][] = []
-  lampPosts: { x: number; z: number }[] = []
-  fixed: Prop[] = []
-  signals: { x: number; z: number; ry: number; n: number; e: number }[] = []
+  /** What stands within half a kilometre or so of the rider. */
+  parked: Parked[] = []; lampPosts: Dressing['lamps'] = []; fixed: Prop[] = []; signals: Signal[] = []; version = 0
+  private blocks = new Map<string, Dressing>(); private at = { x: 1e9, z: 1e9 }; private size: number
+  /** Spots to keep clear of parked cars. */
+  avoid: (x: number, z: number) => boolean = () => false
+  /** Is the ground here being drawn at the moment? */
+  shown = (x: number, z: number) => !!this.map.get(`${Math.floor(x / this.city.tile)},${Math.floor(z / this.city.tile)}`)?.done
   constructor(private city: City, private ground: THREE.Material, private wall: THREE.Material, private solid: THREE.Material, private pool: THREE.Material, private bulb: THREE.Material) {
-    const T = city.tile
-    const tile = (x: number, z: number) => { const k = `${Math.floor(x / T)},${Math.floor(z / T)}`; let t = this.map.get(k); if (!t) { const [i, j] = k.split(',').map(Number); t = { x: (i + 0.5) * T, z: (j + 0.5) * T, blds: [], props: [], nearGeo: [] }; this.map.set(k, t) } return t }
-    for (const k of Object.keys(city.tiles)) { const [i, j] = k.split(',').map(Number); tile((i + 0.5) * T, (j + 0.5) * T) }
-    for (const b of city.buildings) tile(b.x, b.z).blds.push(b)
+    this.size = city.tile * city.block
+    // Street signs: the longest streets in the old centre, and the longest of the new roads out east.
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
-    this.plates = [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
-    this.furnish((p) => { if (city.blocked(p.x, p.z) || onForecourt(p.x, p.z, 4) || atPandal(p.x, p.z, 1)) return; if (p.t === 'hawker' && hash(p.s * 31) < 0.5) { this.parked.push({ t: 'cart', x: p.x, z: p.z, ry: p.ry, s: p.s }); return } if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); this.fixed.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
-    this.parked = this.parked.filter((p) => !onForecourt(p.x, p.z, 9)) // keep the way in clear
+    const far = (n: string) => city.edges.filter((e) => e.name === n).every((e) => e.pts[0] > 3000), top = [...count].sort((a, b) => b[1] - a[1]), east = top.filter(([n]) => far(n)).slice(0, 4), old = top.filter(([n]) => !far(n)).slice(0, 8)
+    this.plates = [...old, ...east].map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
   }
 
-  /** Builds the always-present ground and walls, a few tiles per call. */
-  *build() {
-    for (const [k, t] of this.map) { this.makeGround(t, k); if (t.blds.length) this.makeWalls(t); yield }
+  /** Lays out one block once its neighbours are known: posts, stalls and parked cars, and which tile each building is in. */
+  dress(block: string, buildings: Building[]): Dressing {
+    const T = this.city.tile, n = this.city.block, [bi, bj] = block.split('_').map(Number), c = this.city
+    for (let i = bi * n; i < (bi + 1) * n; i++) for (let j = bj * n; j < (bj + 1) * n; j++) if (c.tiles[`${i},${j}`] && !this.map.has(`${i},${j}`)) this.map.set(`${i},${j}`, { block, x: (i + 0.5) * T, z: (j + 0.5) * T, blds: [], props: [], nearGeo: [] })
+    const tile = (x: number, z: number) => this.map.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)
+    for (const b of buildings) tile(b.x, b.z)?.blds.push(b)
+    const d: Dressing = { x: (bi + 0.5) * this.size, z: (bj + 0.5) * this.size, fixed: [], parked: [], lamps: [], signals: [] }
+    // A street that crosses into the next block is worked out for both, and each keeps what stands inside it.
+    const S = this.size, x0 = bi * S, z0 = bj * S, mine = (x: number, z: number) => x >= x0 && x < x0 + S && z >= z0 && z < z0 + S
+    const nodes: number[] = []; c.nodes.forEach(([x, z], k) => { if (x > x0 - 40 && x < x0 + S + 40 && z > z0 - 40 && z < z0 + S + 40) nodes.push(k) })
+    this.furnish(c.edgesIn(x0 - 15, z0 - 15, x0 + S + 15, z0 + S + 15), nodes, mine, d, (p) => {
+      if (!mine(p.x, p.z)) return
+      if (!p.y && (c.blocked(p.x, p.z) || onForecourt(p.x, p.z, 4) || atPandal(p.x, p.z, 1))) return
+      if (p.t === 'hawker' && hash(p.s * 31) < 0.5) { d.parked.push({ t: 'cart', x: p.x, z: p.z, ry: p.ry + Math.PI, s: p.s }); return }
+      if (!p.y && (p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon' || p.t === 'stop' || p.t === 'signal') && c.underDeck(p.x, p.z, p.t === 'signal' ? -0.5 : 1)) return
+      const t = tile(p.x, p.z); if (!t) return; t.props.push(p); if (!p.y) d.fixed.push(p); if (p.t === 'lamp') d.lamps.push({ x: p.x - Math.sin(p.ry) * 2, y: p.y ?? 0, z: p.z - Math.cos(p.ry) * 2 })
+    })
+    d.signals = d.signals.filter((p) => mine(p.x, p.z)); d.parked = d.parked.filter((p) => mine(p.x, p.z) && !onForecourt(p.x, p.z, 9) && !this.avoid(p.x, p.z)) // keep the way in clear
+    this.blocks.set(block, d); this.at = { x: 1e9, z: 1e9 }; return d
+  }
+  private gather(x: number, z: number) {
+    if (Math.hypot(x - this.at.x, z - this.at.z) < 60) return; this.at = { x, z }; this.version++
+    const near = [...this.blocks.values()].filter((b) => Math.max(Math.abs(b.x - x), Math.abs(b.z - z)) < this.size / 2 + 420)
+    this.parked = near.flatMap((b) => b.parked); this.fixed = near.flatMap((b) => b.fixed); this.lampPosts = near.flatMap((b) => b.lamps); this.signals = near.flatMap((b) => b.signals)
   }
 
-  update(x: number, z: number) {
-    if (this.frame++ % 4) return
-    let best: Tile | null = null, bd = 290
-    for (const t of this.map.values()) {
+  private *wanted(x: number, z: number, r: number) { for (const [k, t] of this.map) if (!t.done && Math.hypot(t.x - x, t.z - z) < r) yield [k, t] as const }
+  private raise(k: string, t: Tile) { this.makeGround(t, k); if (t.blds.length) this.makeWalls(t); t.done = true }
+  /** Builds all the ground and walls within r metres, a tile at a time. */
+  *build(x: number, z: number, r: number) { const all = [...this.wanted(x, z, r)]; let n = 0; for (const [k, t] of all) { this.raise(k, t); yield ++n / all.length } }
+
+  update(x: number, z: number, seen: number) {
+    this.gather(x, z); if (this.frame++ % 3) return
+    let best: Tile | null = null, bd = 290, soon: string | null = null, sd = seen
+    for (const [k, t] of this.map) {
       const d = Math.hypot(t.x - x, t.z - z)
-      if (!t.near && d < bd) { bd = d; best = t }
       if (t.near && d > 360) { this.group.remove(t.near); t.nearGeo.forEach((g) => g.dispose()); t.near = undefined; t.nearGeo = [] }
+      if (t.done && d > seen + 330) { for (const m of [t.ground, t.walls]) if (m) { this.group.remove(m); m.geometry.dispose() } t.ground = t.walls = undefined; t.done = false; continue }
+      if (!t.near && d < bd) { bd = d; best = t } if (!t.done && d < sd) { sd = d; soon = k }
     }
-    if (best) this.makeNear(best)
-    return best
+    if (best && (sd > 320 || this.frame % 2)) this.makeNear(best); else if (soon) this.raise(soon, this.map.get(soon)!)
+    return best ?? soon
   }
 
   private makeGround(t: Tile, key: string) {
@@ -91,8 +122,8 @@ export class Tiles {
       const ax = dx * l / 2, az = dz * l / 2, bx = -dz * w / 2, bz = dx * w / 2, o = [v(x - ax - bx, 0.012, z - az - bz, 0, 1, 0, 5, yellow), v(x + ax - bx, 0.012, z + az - bz, 0, 1, 0, 5, yellow), v(x + ax + bx, 0.012, z + az + bz, 0, 1, 0, 5, yellow), v(x - ax + bx, 0.012, z - az + bz, 0, 1, 0, 5, yellow)]
       idx.push(o[0], o[2], o[1], o[0], o[3], o[2])
     }
-    for (const e of c.edges) {
-      const mx = e.pts[0], mz = e.pts[1]; if (Math.hypot(mx - t.x, mz - t.z) > e.len + 200 || e.w < 8) continue
+    for (const e of c.edgesIn(x0, z0, x0 + T, z0 + T)) {
+      if (e.y || e.w < 8) continue
       const s0 = c.nodeR[e.a] + 5, s1 = e.len - c.nodeR[e.b] - 5
       for (let s = s0 + 5; s < s1 - 5; s += 6) { const p = c.at(e, s); if (Math.hypot(p.x - t.x, p.z - t.z) > T) continue
         if (e.w > 20 && !e.oneway) { for (const o of [-0.18, 0.18]) stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 6.05, 0.12, 1); for (const o of [-e.w / 4, e.w / 4]) stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 2.6, 0.13) } else stripe(p.x, p.z, p.dx, p.dz, 2.6, 0.13) }
@@ -107,11 +138,12 @@ export class Tiles {
   /** What a building looks like, the same every time it is asked. */
   private look(b: Building) {
     const s = b.seed, floors = Math.max(1, Math.round((b.h - 0.7) / 3.5)), park = Math.abs(b.x - 150) < 160 && b.z > -1400
-    const own = this.own(b); const g = own?.ground ?? 4.2, storey = own?.storey ?? 3.5, top = g + (floors - 1) * storey; if (own) return { floors, g, storey, top, layer: LAYER[own.layer], tint: own.tint, base: own.base === 'shops' ? LAYER.shops + Math.floor(hash(s * 57) * 4) : LAYER[own.base] }
+    const own = this.own(b); const g = own?.ground ?? 4.2, storey = own?.storey ?? 3.5, top = g + (floors - 1) * storey; if (own) return { floors, g, storey, top, sheer: false, layer: LAYER[own.layer], tint: own.tint, base: own.base === 'shops' ? LAYER.shops + Math.floor(hash(s * 57) * 4) : LAYER[own.base] }
     let layer = floors > 7 ? (s < 0.42 ? LAYER.glass : LAYER.office) : floors > 4 ? [LAYER.office, LAYER.deco, LAYER.flats, LAYER.white][Math.floor(s * 4)] : [LAYER.ochre, LAYER.white, LAYER.brick, LAYER.deco, LAYER.flats, LAYER.ochre, LAYER.white][Math.floor(s * 7)]
     if (park && floors < 5 && s > 0.5) layer = LAYER.white
+    const neu = b.x > 7600; if (neu && !b.style) layer = floors > 9 ? (s < 0.72 ? LAYER.flats : LAYER.office) : [LAYER.flats, LAYER.white, LAYER.office, LAYER.flats][Math.floor(s * 4)] // nothing colonial out here
     if (b.style) layer = LAYER[b.style as 'white']
-    return { floors, g, storey, top, layer, tint: PLASTER[Math.floor(hash(s * 91) * PLASTER.length)], base: b.style === 'white' ? LAYER.arcade : s < 0.78 ? LAYER.shops + Math.floor(hash(s * 57) * 4) : s < 0.87 && b.r > 11 ? LAYER.arcade : LAYER.gates }
+    return { floors, g, storey, top, layer, sheer: neu && layer !== LAYER.white && floors > 3, tint: PLASTER[Math.floor(hash(s * 91) * PLASTER.length)], base: b.style === 'white' || b.style === 'glass' || (neu && floors > 9) ? LAYER.arcade : s < 0.78 ? LAYER.shops + Math.floor(hash(s * 57) * 4) : s < 0.87 && b.r > 11 ? LAYER.arcade : LAYER.gates }
   }
   private walls(b: Building, f: (x: number, z: number, nx: number, nz: number, len: number, face: 0 | 1 | 2, i: number) => void) {
     const p = b.pts, own = this.own(b)
@@ -142,7 +174,8 @@ export class Tiles {
           quad(x, z, nx, nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof); quad(x - nx * 0.22, z - nz * 0.22, -nx, -nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof); return
         }
         const bays = Math.max(1, Math.round(len / 3.2)), off = Math.floor(hash(b.seed * 77 + i) * 4) / 4, lay = front || big ? L.layer : LAYER.blank
-        if (front) { const o = Math.floor(hash(b.seed * 31 + i) * 4) / 4; quad(x, z, nx, nz, len, 0, 4.2, o, o + bays / 4, 1, 0, open === 1 ? (L.base === LAYER.arcade ? LAYER.arcade : LAYER.gates) : big ? LAYER.arcade : L.base) } else quad(x, z, nx, nz, len, 0, 4.2, off, off + bays / 4, 0, -0.4, LAYER.blank)
+        if (front && L.sheer) quad(x, z, nx, nz, len, 0, 4.2, off, off + bays / 4, 0.36, 0, L.layer)
+        else if (front) { const o = Math.floor(hash(b.seed * 31 + i) * 4) / 4; quad(x, z, nx, nz, len, 0, 4.2, o, o + bays / 4, 1, 0, open === 1 ? (L.base === LAYER.arcade ? LAYER.arcade : LAYER.gates) : big ? LAYER.arcade : L.base) } else quad(x, z, nx, nz, len, 0, 4.2, off, off + bays / 4, 0, -0.4, LAYER.blank)
         if (L.floors > 1) quad(x, z, nx, nz, len, 4.2, top, off, off + bays / 4, 0, -(L.floors - 1) / 3, lay)
         quad(x, z, nx, nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof); quad(x - nx * 0.22, z - nz * 0.22, -nx, -nz, len, top, par, 0, len / 9, 0.1, 0, LAYER.roof)
         const i0 = pos.length / 3, rx = nz * len / 2, rz = -nx * len / 2; pos.push(x - rx, par, z - rz, x + rx, par, z + rz, x + rx - nx * 0.22, par, z + rz - nz * 0.22, x - rx - nx * 0.22, par, z - rz - nz * 0.22)
@@ -160,16 +193,16 @@ export class Tiles {
   // ---------- close-up detail ----------
   private makeNear(t: Tile) {
     const m = new Mesher(), L: Lights = { pools: [], bulbs: [], tint: [], size: [] }
-    for (const b of t.blds) this.dress(m, b, L)
+    for (const b of t.blds) this.trim(m, b, L)
     for (const p of t.props) furniture(m, p, L, this.plates)
     const g = new THREE.Group()
     if (m.count) { const geo = m.build(), o = new THREE.Mesh(geo, this.solid); o.castShadow = o.receiveShadow = true; g.add(o); t.nearGeo.push(geo) }
-    if (L.pools.length) { const q = new Mesher(); for (let i = 0; i < L.pools.length; i += 4) { const [x, z, r, k] = L.pools.slice(i, i + 4); q.color(k > 0.5 ? '#ffc37a' : '#ffa04a', 0.55); q.quad([x - r, 0.2, z + r], [x + r, 0.2, z + r], [x + r, 0.2, z - r], [x - r, 0.2, z - r], [0, 0, 1, 1]) } const geo = q.build(), o = new THREE.Mesh(geo, this.pool); o.renderOrder = 2; g.add(o); t.nearGeo.push(geo) }
+    if (L.pools.length) { const q = new Mesher(); for (let i = 0; i < L.pools.length; i += 4) { const [x, z, r, hi] = L.pools.slice(i, i + 4), k = hi % 2, y = 0.2 + (hi - k) / 2; q.color(k > 0.5 ? '#ffc37a' : '#ffa04a', 0.55); q.quad([x - r, y, z + r], [x + r, y, z + r], [x + r, y, z - r], [x - r, y, z - r], [0, 0, 1, 1]) } const geo = q.build(), o = new THREE.Mesh(geo, this.pool); o.renderOrder = 2; g.add(o); t.nearGeo.push(geo) }
     if (L.bulbs.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.bulbs, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(L.tint, 3)); geo.setAttribute('aSize', new THREE.Float32BufferAttribute(L.size, 1)); const o = new THREE.Points(geo, this.bulb); o.renderOrder = 3; g.add(o); t.nearGeo.push(geo) }
     t.near = g; this.group.add(g)
   }
-  private dress(m: Mesher, b: Building, L: Lights) {
-    const K = this.look(b), top = K.top, old = K.layer <= LAYER.brick, own = this.own(b), trim = own ? own.trim : K.layer === LAYER.brick ? '#e6dcc4' : old ? '#ece3cd' : '#c5bba8'
+  private trim(m: Mesher, b: Building, L: Lights) {
+    const K = this.look(b), top = K.top, old = K.layer <= LAYER.brick && b.x < 7600, own = this.own(b), trim = own ? own.trim : K.layer === LAYER.brick ? '#e6dcc4' : old ? '#ece3cd' : '#c5bba8'
     this.walls(b, (x, z, nx, nz, len, face, i) => {
       if (!face) return
       const s = hash(b.seed * 113 + i), n = Math.max(1, Math.round(len / 3.2)), bay = len / n
@@ -212,10 +245,15 @@ export class Tiles {
     const s = b.seed; if (b.r > 5) { m.push(b.x, top, b.z, s * 6); m.color('#b8ab95').box(2.8, 2.5, 3, 1.2, 0, 0); m.color('#17191b').lathe([[0.62, 0], [0.66, 0.2], [0.6, 0.45], [0.66, 0.7], [0.6, 0.95], [0.62, 1.15], [0.25, 1.4], [0.25, 1.5], [0, 1.5]], 12, 1.2, 2.5, 0); if (s > 0.5) m.lathe([[0.62, 0], [0.66, 0.5], [0.62, 1.15], [0.25, 1.4], [0, 1.45]], 12, -1.8, 0.4, 1); if (s > 0.35) { m.color('#777').box(0.04, 3, 0.04, -1, 0, -1.5).box(0.9, 0.03, 0.03, -1, 2.8, -1.5).box(0.6, 0.03, 0.03, -1, 2.5, -1.5) } m.pop() }
   }
 
-  private furnish(add: (p: Prop) => void) {
+  private furnish(edges: Edge[], nodes: number[], mine: (x: number, z: number) => boolean, d: Dressing, add: (p: Prop) => void) {
     const c = this.city; let q = 1; const R = () => hash(q++ * 1.37)
-    const side = (e: Edge, s: number, sd: number, off: number) => { const p = c.at(e, s); return { x: p.x - p.dz * off * sd, z: p.z + p.dx * off * sd, ry: Math.atan2(p.dz * sd, -p.dx * sd), dx: p.dx, dz: p.dz } }
-    for (const e of c.edges) {
+    const side = (e: Edge, s: number, sd: number, off: number) => { const p = c.at(e, s); return { x: p.x - p.dz * off * sd, z: p.z + p.dx * off * sd, ry: Math.atan2(-p.dz * sd, p.dx * sd), dx: p.dx, dz: p.dz } } // +z points away from the road
+    for (const e of edges) {
+      q = e.id * 211 + 1
+      if (e.y) { // lamps along the parapet of a flyover
+        for (let s = 9, k = 0; s < e.len - 4; s += 27, k++) { const h = c.at(e, s).y; if (h > 1.2) for (const sd of k % 2 && e.w > 9 ? [1, -1] : [-1, 1]) { const p = side(e, s, sd, e.w / 2 + 0.02); if (c.deck(p.x + Math.sin(p.ry) * 0.8, p.z + Math.cos(p.ry) * 0.8, h) > h - 1) continue; add({ t: 'lamp', ...p, y: Math.round(h * 50) / 50, s: 0.2 }); break } }
+        continue
+      }
       const a = c.nodeR[e.a] + 7, b = e.len - c.nodeR[e.b] - 7, main = /trunk|primary|secondary/.test(e.cls), kerb = e.w / 2 + 0.45, back = e.w / 2 + e.walk
       const park = e.name === 'Park Street'
       for (const sd of [-1, 1]) {
@@ -227,29 +265,30 @@ export class Tiles {
           if (r < 0.1 && e.walk > 1.6) add({ t: 'tea', ...p, s: r * 10 }); else if (r < 0.3 && e.walk > 2.5 && !park) add({ t: 'hawker', ...p, s: r }); else if (r < 0.36) add({ t: 'bin', ...p, s: r }); else if (r < 0.4) add({ t: 'tube', ...p, s: r })
           else if (r < 0.82 && e.w > 6) {
             const t = r < 0.52 ? 'taxi' : r < 0.62 ? 'car' : r < 0.7 ? 'rickshaw' : r < 0.76 ? 'auto' : r < 0.79 ? 'scooter' : 'motorbike', o = side(e, s, sd, e.w / 2 - (t === 'scooter' || t === 'motorbike' ? 0.8 : 1.05)), way = e.oneway ? 1 : -sd
-            if (e.w > 8 || t === 'scooter' || t === 'motorbike' || t === 'rickshaw') this.parked.push({ t: t === 'car' && this.parked.length % 2 ? 'nano' : t, x: o.x, z: o.z, ry: Math.atan2(p.dx * -way, p.dz * -way), s: R() })
+            if (e.w > 8 || t === 'scooter' || t === 'motorbike' || t === 'rickshaw') d.parked.push({ t: t === 'car' && r > 0.57 ? 'nano' : t, x: o.x, z: o.z, ry: Math.atan2(p.dx * -way, p.dz * -way), s: R() })
           }
         }
-        if (green && main) for (let s = a + 10; s < b - 34; s += 46) { const p = side(e, s, sd, back + 0.3), n = side(e, s + 36, sd, back + 0.3); add({ t: 'rail', ...p, s: 0, a: n.x - p.x, b: n.z - p.z }); const w = 0.12, l = Math.hypot(n.x - p.x, n.z - p.z), ux = -(n.z - p.z) / l * w, uz = (n.x - p.x) / l * w; c.addSolid(Float32Array.of(p.x - ux, p.z - uz, n.x - ux, n.z - uz, n.x + ux, n.z + uz, p.x + ux, p.z + uz)) }
+        if (green && main) for (let s = a + 10; s < b - 34; s += 46) { const p = side(e, s, sd, back + 0.3), n = side(e, s + 36, sd, back + 0.3); add({ t: 'rail', ...p, s: 0, a: n.x - p.x, b: n.z - p.z }); const w = 0.12, l = Math.hypot(n.x - p.x, n.z - p.z), ux = -(n.z - p.z) / l * w, uz = (n.x - p.x) / l * w; if (mine(p.x, p.z)) c.addSolid(Float32Array.of(p.x - ux, p.z - uz, n.x - ux, n.z - uz, n.x + ux, n.z + uz, p.x + ux, p.z + uz)) }
         if (main && b - a > 90) add({ t: 'stop', ...side(e, (a + b) / 2 + sd * 20, sd, kerb + 0.9), s: R() })
       }
       if (park) for (let s = a - 4; s < b + 4; s += 13) { const l = side(e, s, -1, back - 0.2), r = side(e, s, 1, back - 0.2); add({ t: 'festoon', x: l.x, z: l.z, ry: 0, s: R(), a: r.x - l.x, b: r.z - l.z }) }
     }
-    c.links.forEach((ls, n) => {
+    nodes.forEach((n) => {
+      const ls = c.links[n].filter((i) => !c.edges[i].y); q = n * 97 + 5
       if (ls.length < 3) return; const main = c.signalOf[n] >= 0
       ls.forEach((i, k) => {
         const e = c.edges[i], at = e.a === n ? c.nodeR[n] + 2.5 : e.len - c.nodeR[n] - 2.5, sd = e.a === n ? 1 : -1; if (e.len < 30) return
-        const p = side(e, at, sd, e.w / 2 + 0.5); if (main && e.len >= 34 && !(e.oneway && e.a === n)) { const ry = Math.atan2(p.dx * sd, p.dz * sd); add({ t: 'signal', ...p, ry, s: e.w }); this.signals.push({ x: p.x, z: p.z, ry, n, e: i }) }
+        const p = side(e, at, sd, e.w / 2 + 0.5); if (main && e.len >= 34 && !(e.oneway && e.a === n)) { const ry = Math.atan2(p.dx * sd, p.dz * sd); add({ t: 'signal', ...p, ry, s: e.w }); d.signals.push({ x: p.x, z: p.z, ry, n, e: i }) }
         const id = this.plates.findIndex(([x]) => x === e.name); if (id >= 0 && k % 2 === 0) { const o = side(e, at + sd * 5, -sd, e.w / 2 + e.walk - 0.5); add({ t: 'plate', ...o, s: id }) }
       })
     })
-    for (const id of ['parkstreet', 'esplanade']) { const p = c.places.find((o) => o.id === id)!, h = c.nearest(p.x - 25, p.z + 20); if (h) { const s = side(h.edge, Math.min(h.edge.len - 20, Math.max(20, h.s)), 1, h.edge.w / 2 + h.edge.walk + 4), s2 = side(h.edge, Math.min(h.edge.len - 20, Math.max(20, h.s)), -1, h.edge.w / 2 + h.edge.walk + 4); add({ t: 'metro', ...(c.isGreen(s.x, s.z) ? s : s2), s: 0 }) } }
+    for (const id of ['parkstreet', 'esplanade']) { const p = c.places.find((o) => o.id === id)!, h = Math.abs(p.x - d.x) < this.size / 2 + 60 && Math.abs(p.z - d.z) < this.size / 2 + 60 ? c.nearest(p.x - 25, p.z + 20) : null; if (h) { const s = side(h.edge, Math.min(h.edge.len - 20, Math.max(20, h.s)), 1, h.edge.w / 2 + h.edge.walk + 4), s2 = side(h.edge, Math.min(h.edge.len - 20, Math.max(20, h.s)), -1, h.edge.w / 2 + h.edge.walk + 4); add({ t: 'metro', ...(c.isGreen(s.x, s.z) ? s : s2), s: 0 }) } }
   }
 }
 
 // Local axes for street furniture: +z faces the footpath side away from the road, x runs along the kerb.
 function furniture(m: Mesher, p: Prop, L: Lights, _plates: [string, string][]) {
-  const y = 0.14, bulb = (x: number, h: number, z: number, c: string, size: number) => { const k = new THREE.Color(c); L.bulbs.push(x, h, z); L.tint.push(k.r, k.g, k.b); L.size.push(size) }
+  const y = p.y ?? 0.14, up = p.y ?? 0, bulb = (x: number, h: number, z: number, c: string, size: number) => { const k = new THREE.Color(c); L.bulbs.push(x, h + up, z); L.tint.push(k.r, k.g, k.b); L.size.push(size) }
   const out = (d: number) => [p.x - Math.sin(p.ry) * d, p.z - Math.cos(p.ry) * d] // toward the road
   m.glow = 0; m.push(p.x, y, p.z, p.ry)
   const post = (h: number, r = 0.075) => { for (let k = 0; k < h; k += 0.6) m.color(Math.round(k / 0.6) % 2 ? '#1d4fa3' : '#e9ecea').cyl(r, Math.min(0.6, h - k), 0, k, 0, 8) }
@@ -259,7 +298,7 @@ function furniture(m: Mesher, p: Prop, L: Lights, _plates: [string, string][]) {
       m.tube([[0, 7.4, 0], [0, 7.9, -0.3], [0, 8.05, -1.1], [0, 8.0, -1.9]], 0.045, 6); m.color('#cfd4d6').box(0.34, 0.12, 0.8, 0, 7.92, -2.1); m.color('#ffd9a0'); m.glow = 5; m.box(0.26, 0.04, 0.66, 0, 7.89, -2.1); m.glow = 0
       // Trident lamps, a Kolkata fixture since 2011.
       if (p.s > 0.3) for (const k of [-1, 0, 1]) { m.color('#1d4fa3').tube([[0, 3.9, 0], [k * 0.3, 4.1, 0], [k * 0.42, 4.5, 0]], 0.025, 5); m.color('#fff0d0'); m.glow = 1.3; m.ball(0.12, 0.2, 0.12, k * 0.42, 4.68, 0, 8, 6); m.glow = 0 }
-      const [x, z] = out(2.1); L.pools.push(x, z, 9.5, 0); bulb(x, 7.95, z, '#ffb765', 2.6); break
+      const [x, z] = out(2.1); L.pools.push(x, z, p.y ? 4 : 9.5, up * 2 - ((up * 2) % 2)); bulb(x, 7.95, z, '#ffb765', 2.6); break
     }
     case 'pole': {
       m.color('#8b8d88').cyl(0.1, 7.6, 0, 0, 0, 7, 0.07); m.color('#5b5e5c').box(1.2, 0.08, 0.08, 0, 7, 0).box(0.42, 0.6, 0.26, 0, 2.6, 0.16); m.color('#4c4f4e').box(0.05, 0.05, 1.1, 0, 5.8, -0.5); m.color('#fff0cc'); m.glow = 4; m.ball(0.13, 0.13, 0.13, 0, 5.7, -1.05, 8, 5); m.glow = 0

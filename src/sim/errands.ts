@@ -8,6 +8,8 @@ export interface Pump { x: number; z: number; ry: number; street: string }
 export const PUMPS: Pump[] = [
   { x: 720.9, z: 360.8, ry: -0.559, street: 'Park Street' }, { x: 802.7, z: -1187.3, ry: -0.317, street: 'Lenin Sarani' }, { x: -174.3, z: 1072.6, ry: 1.418, street: 'Jawaharlal Nehru Road' },
   { x: 1641.5, z: -263.4, ry: -1.903, street: 'AJC Bose Road' }, { x: -1028.4, z: 1420, ry: -2.891, street: 'AJC Bose Road' }, { x: -851.9, z: -1485, ry: -2.025, street: 'Strand Road' }, { x: -2024, z: 687.5, ry: 1.637, street: 'Strand Road' },
+  { x: 2890.4, z: 1559.7, ry: 3.035, street: 'JBS Haldane Avenue' }, { x: 5310.2, z: 528.8, ry: -2.454, street: 'Eastern Metropolitan Bypass' }, { x: 6349, z: -171.4, ry: 0.752, street: 'Eastern Metropolitan Bypass' },
+  { x: 8529.1, z: -2521.9, ry: -0.457, street: 'Street Number 13, Sector V' }, { x: 10698.8, z: -3016.1, ry: 1.493, street: 'NBCC crossing, New Town' }, { x: 12782.5, z: -4490.5, ry: -1.245, street: 'Biswa Bangla Sarani' }, { x: 13175.5, z: -2688.2, ry: 2.915, street: 'Street 247, New Town' },
 ]
 /** Is this spot on a forecourt, or within `gap` metres of one? */
 export function onForecourt(x: number, z: number, gap = 0) { for (const p of PUMPS) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx) + Math.abs(dz) > 60) continue; const s = Math.sin(p.ry), c = Math.cos(p.ry); if (Math.abs(dx * c - dz * s) < 11 + gap && Math.abs(dx * s + dz * c) < 6.4 + gap) return p } return null }
@@ -19,7 +21,7 @@ export interface Snack { what: string; cost: number; gain: number }
 /** A parcel, or a passenger. calm runs from 1 down to 0 as they are frightened. */
 export interface Job { kind: 'parcel' | 'ride'; calm: number; shop: Shop; to: { x: number; z: number; name: string; bn: string; face: number }; pay: number; left: number; allowed: number; spills: number; far: number; seed: number }
 export type News = { k: 'took' | 'happy' | 'late' | 'spilt'; ride: boolean; pay: number; tip: number; x: number; z: number; seed: number } | { k: 'fill' | 'filled' | 'credit'; x: number; z: number } | { k: 'empty' | 'low' | 'spill' | 'scared' | 'tired' } | { k: 'fine'; pay: number }
-const GOODS: [string, string, string][] = [['parkstreet', 'Mutton biryani', 'মাটন বিরিয়ানি'], ['newmarket', 'Plum cake', 'প্লাম কেক'], ['esplanade', 'Box of sandesh', 'সন্দেশের বাক্স'], ['museum', 'Second-hand books', 'পুরনো বই'], ['cathedral', 'Marigold garlands', 'গাঁদার মালা'], ['cemetery', 'Kathi rolls', 'কাঠি রোল'], ['rajbhavan', 'Urgent government file', 'জরুরি সরকারি ফাইল']]
+const GOODS: [string, string, string][] = [['parkstreet', 'Mutton biryani', 'মাটন বিরিয়ানি'], ['newmarket', 'Plum cake', 'প্লাম কেক'], ['esplanade', 'Box of sandesh', 'সন্দেশের বাক্স'], ['museum', 'Second-hand books', 'পুরনো বই'], ['cathedral', 'Marigold garlands', 'গাঁদার মালা'], ['cemetery', 'Kathi rolls', 'কাঠি রোল'], ['rajbhavan', 'Urgent government file', 'জরুরি সরকারি ফাইল'], ['sciencecity', 'Birthday balloons', 'জন্মদিনের বেলুন'], ['collegemore', 'Office lunches', 'অফিসের লাঞ্চ'], ['axismall', 'Wedding sarees', 'বিয়ের শাড়ি'], ['ecopark', 'Fish fry for a picnic', 'পিকনিকের ফিশ ফ্রাই']]
 export const RING = 3.4
 
 export class Errands {
@@ -43,23 +45,24 @@ export class Errands {
   /** The nearest bit of kerb to a place, on a street wide enough to stop in. */
   private kerb(x: number, z: number) {
     let best: { x: number; z: number; face: number } | null = null, bd = 1e9
-    for (const e of this.c.edges) { if (e.w < 6 || e.len < 40) continue; for (let s = 15; s < e.len - 15; s += 5) { const p = this.c.at(e, s), d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = this.side(e, s, Math.sign(p.dx * (z - p.z) - p.dz * (x - p.x)) || 1) } } }
+    for (const e of this.c.around(x, z, 420)) { if (e.y || e.w < 6 || e.len < 40) continue; for (let s = 15; s < e.len - 15; s += 5) { const p = this.c.at(e, s), d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = this.side(e, s, Math.sign(p.dx * (z - p.z) - p.dz * (x - p.x)) || 1) } } }
     return best
   }
   private side(e: Edge, s: number, sd: number) { const p = this.c.at(e, s), o = e.w / 2 - 1.2; return { x: p.x - p.dz * o * sd, z: p.z + p.dx * o * sd, face: Math.atan2(p.dz * sd, -p.dx * sd) } }
 
-  route(x: number, z: number) { return this.way.route(x, z) }
+  route(x: number, z: number, y = 0) { return this.way.route(x, z, y) }
   nearShop(x: number, z: number) { return this.shops.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b)) }
   nearPump(x: number, z: number) { return PUMPS.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b)) }
 
   /** Keeps two people waiting for a lift somewhere near the rider. */
   private hail(b: Bike) {
     this.fares = this.fares.filter((f) => Math.hypot(f.x - b.x, f.z - b.z) < 800)
-    for (let k = 0; k < 250 && this.fares.length < 2; k++) { const e = this.c.edges[Math.floor(this.R() * this.c.edges.length)]; if (e.w < 6 || e.len < 40 || !e.name) continue; const p = this.side(e, e.len * (0.3 + this.R() * 0.4), this.R() < 0.5 ? 1 : -1), d = Math.hypot(p.x - b.x, p.z - b.z); if (d > 130 && d < 650 && this.room(p.x, p.z) && this.shops.every((s) => Math.hypot(s.x - p.x, s.z - p.z) > 25)) this.fares.push({ ...p, seed: this.R(), street: e.name }) }
+    if (this.fares.length > 1) return; const near = this.c.around(b.x, b.z, 640)
+    for (let k = 0; k < 250 && near.length && this.fares.length < 2; k++) { const e = near[Math.floor(this.R() * near.length)]; if (e.y || e.w < 6 || e.len < 40 || !e.name) continue; const p = this.side(e, e.len * (0.3 + this.R() * 0.4), this.R() < 0.5 ? 1 : -1), d = Math.hypot(p.x - b.x, p.z - b.z); if (d > 130 && d < 650 && this.room(p.x, p.z) && this.shops.every((s) => Math.hypot(s.x - p.x, s.z - p.z) > 25)) this.fares.push({ ...p, seed: this.R(), street: e.name }) }
   }
   private take(shop: Shop, scooter: boolean, fare?: Fare) {
-    this.way.aim(shop.x, shop.z); let pick: Edge | null = null, len = 0
-    for (let k = 0; k < 400; k++) { const e = this.c.edges[Math.floor(this.R() * this.c.edges.length)], d = this.way.to(e); if (!e.name || e.len < 50 || e.w < 6 || d < 500 || d > 1900) continue; if (!pick || (e.bn && !pick.bn)) { pick = e; len = d } if (pick.bn && k > 40) break }
+    this.way.aim(shop.x, shop.z, 2500); let pick: Edge | null = null, len = 0; const near = this.c.around(shop.x, shop.z, 1900)
+    for (let k = 0; k < 400; k++) { const e = near[Math.floor(this.R() * near.length)], d = this.way.to(e); if (e.y || !e.name || e.len < 50 || e.w < 6 || d < 500 || d > 1900) continue; if (!pick || (e.bn && !pick.bn)) { pick = e; len = d } if (pick.bn && k > 40) break }
     if (!pick) return
     let end = this.side(pick, pick.len / 2, 1); for (let k = 0; k < 40; k++) { const t = this.side(pick, pick.len * (0.3 + this.R() * 0.4), this.R() < 0.5 ? 1 : -1); if (this.room(t.x, t.z)) { end = t; break } }
     const to = { ...end, name: pick.name, bn: pick.bn }, allowed = 25 + len / (scooter ? 7 : 4.2)

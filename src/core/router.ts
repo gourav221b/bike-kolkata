@@ -5,20 +5,24 @@ export class Router {
   /** Metres to the target from each junction, and the street to take next. */
   far = new Float64Array(0); private next = new Int32Array(0); target = { x: 0, z: 0 }
   constructor(private c: City) {}
-  aim(x: number, z: number) {
+  /** Works out the way to a spot from everywhere, or from everywhere within `reach` metres of road. */
+  aim(x: number, z: number, reach = Infinity) {
     const c = this.c, n = c.nodes.length, far = (this.far = new Float64Array(n).fill(Infinity)), next = (this.next = new Int32Array(n).fill(-1)), h = c.nearest(x, z)!; this.target = { x, z }
-    const open = new Set<number>(); far[h.edge.a] = h.s; far[h.edge.b] = h.edge.len - h.s; open.add(h.edge.a).add(h.edge.b)
-    while (open.size) { let u = -1; for (const i of open) if (u < 0 || far[i] < far[u]) u = i; open.delete(u); for (const i of c.links[u]) { const e = c.edges[i], v = e.a === u ? e.b : e.a, d = far[u] + e.len; if (d < far[v]) { far[v] = d; next[v] = i; open.add(v) } } }
+    // A heap of [distance, junction], nearest on top.
+    const H: [number, number][] = [], push = (d: number, n: number) => { let i = H.length; H.push([d, n]); while (i) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p } }
+    const pop = () => { const top = H[0], last = H.pop()!; if (H.length) { H[0] = last; for (let i = 0; ;) { let m = i; const l = i * 2 + 1; if (l < H.length && H[l][0] < H[m][0]) m = l; if (l + 1 < H.length && H[l + 1][0] < H[m][0]) m = l + 1; if (m === i) break; [H[m], H[i]] = [H[i], H[m]]; i = m } } return top }
+    push((far[h.edge.a] = h.s), h.edge.a); push((far[h.edge.b] = h.edge.len - h.s), h.edge.b)
+    while (H.length) { const [d0, u] = pop(); if (d0 > far[u]) continue; if (d0 > reach) break; for (const i of c.links[u]) { const e = c.edges[i], v = e.a === u ? e.b : e.a, d = d0 + e.len + (e.oneway && e.a === u && e.w > 6 ? e.len * 2 + 40 : 0); if (d < far[v]) { far[v] = d; next[v] = i; push(d, v) } } } // going the wrong way down a wide one-way street counts as much further
   }
   to(e: Edge) { return Math.min(this.far[e.a], this.far[e.b]) + e.len / 2 }
   /** The way from here: points to follow, and its length in metres. */
-  route(x: number, z: number): { pts: number[]; len: number } {
-    const c = this.c, t = this.target, h = c.nearest(x, z); if (!h || !this.far.length) return { pts: [x, z, t.x, t.z], len: Math.hypot(t.x - x, t.z - z) }
+  route(x: number, z: number, y = 0): { pts: number[]; len: number } {
+    const c = this.c, t = this.target, h = c.nearest(x, z, y) ?? c.nearest(x, z); if (!h || !this.far.length) return { pts: [x, z, t.x, t.z], len: Math.hypot(t.x - x, t.z - z) }
     const g = c.nearest(t.x, t.z)!, pts = [x, z], line = (e: Edge, from: number, to: number) => { const n = Math.max(1, Math.ceil(Math.abs(to - from) / 12)); for (let i = 0; i <= n; i++) { const p = c.at(e, from + ((to - from) * i) / n); pts.push(p.x, p.z) } }
     if (g.edge === h.edge) { line(h.edge, h.s, g.s); return { pts, len: Math.abs(g.s - h.s) } }
-    const da = h.s + this.far[h.edge.a], db = h.edge.len - h.s + this.far[h.edge.b]; let u = da < db ? h.edge.a : h.edge.b; line(h.edge, h.s, da < db ? 0 : h.edge.len)
-    for (let k = 0; this.next[u] >= 0 && k < 900; k++) { const e = c.edges[this.next[u]]; line(e, e.a === u ? 0 : e.len, e.a === u ? e.len : 0); u = e.a === u ? e.b : e.a }
-    line(g.edge, u === g.edge.a ? 0 : g.edge.len, g.s); return { pts, len: Math.min(da, db) }
+    const wrong = h.edge.oneway && h.edge.w > 6 ? h.s * 2 + 40 : 0, da = h.s + wrong + this.far[h.edge.a], db = h.edge.len - h.s + this.far[h.edge.b]; let u = da < db ? h.edge.a : h.edge.b; line(h.edge, h.s, da < db ? 0 : h.edge.len)
+    for (let k = 0; this.next[u] >= 0 && k < 3000; k++) { const e = c.edges[this.next[u]]; line(e, e.a === u ? 0 : e.len, e.a === u ? e.len : 0); u = e.a === u ? e.b : e.a }
+    line(g.edge, u === g.edge.a ? 0 : g.edge.len, g.s); let len = 0; for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]); return { pts, len }
   }
 }
 export type Turn = 'left' | 'right' | 'back' | null

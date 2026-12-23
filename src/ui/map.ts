@@ -4,21 +4,22 @@ interface P { x: number; z: number }
 /** What to draw on top of the streets: where parcels wait, where you are going and how to get there, and where petrol is. */
 export interface Marks { shops: P[]; to: P | null; way: number[]; pumps: P[]; fares: P[]; pin: P | null }
 
-const INK = { road: '#fdfcf4', main: '#ffd34d', edge: '#b9a986', green: '#5f9166', water: '#7fb0cf', block: '#d9cdb2', tram: '#c4281c' }
+const INK = { road: '#fdfcf4', main: '#ffd34d', edge: '#b9a986', green: '#5f9166', water: '#7fb0cf', block: '#d9cdb2', tram: '#c4281c', deck: '#8a5a12', metro: '#8d7bb0' }
 const MAIN = /motorway|trunk|primary|secondary/
 /** Draws the streets fresh each time, so the map stays sharp at any zoom. */
 export class StreetMap {
   /** The large map: its middle, and pixels to the metre. */
   view = { x: 0, z: 0, s: 0 }; private box: Float32Array; private order: Edge[]
   constructor(private c: City) {
-    this.order = [...c.edges].sort((a, b) => a.w - b.w); this.box = new Float32Array(c.edges.length * 4)
+    this.order = [...c.edges].sort((a, b) => Number(!!a.y) - Number(!!b.y) || a.w - b.w); this.box = new Float32Array(c.edges.length * 4)
     for (const e of c.edges) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < e.pts.length; i += 2) { x0 = Math.min(x0, e.pts[i]); x1 = Math.max(x1, e.pts[i]); z0 = Math.min(z0, e.pts[i + 1]); z1 = Math.max(z1, e.pts[i + 1]) } this.box.set([x0, z0, x1, z1], e.id * 4) }
   }
   private streets(g: CanvasRenderingContext2D, x: number, z: number, s: number, r: number) {
     const c = this.c, B = this.box, line = (p: ArrayLike<number>, close = false) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) { const X = (p[i] - x) * s, Y = (p[i + 1] - z) * s; i ? g.lineTo(X, Y) : g.moveTo(X, Y) } if (close) g.closePath() }
-    for (const p of c.green) { line(p, true); g.fillStyle = INK.green; g.fill() } for (const p of c.river) { line(p, true); g.fillStyle = INK.water; g.fill() } g.lineCap = g.lineJoin = 'round'
+    for (const p of c.green) { line(p, true); g.fillStyle = INK.green; g.fill() } g.fillStyle = INK.water; for (const p of c.river) { line(p, true); g.fill() } for (const p of c.ponds) { line(p, true); g.fill() } g.lineCap = g.lineJoin = 'round'
     const seen = this.order.filter((e) => { const i = e.id * 4; return B[i] < x + r && B[i + 2] > x - r && B[i + 1] < z + r && B[i + 3] > z - r && (s > 0.16 || e.w > 6 || MAIN.test(e.cls)) }), wide = (e: Edge) => Math.max(MAIN.test(e.cls) ? 3.2 : 1.6, e.w * s * 0.95) * (s < 0.12 ? 0.75 : 1)
-    for (const e of seen) { line(e.pts); g.strokeStyle = MAIN.test(e.cls) ? INK.main : INK.road; g.lineWidth = wide(e); g.stroke() }
+    for (const p of c.metro) { line(p); g.strokeStyle = INK.metro; g.lineWidth = Math.max(1.5, 5 * s); g.stroke() }
+    for (const e of seen) { line(e.pts); if (e.y) { g.strokeStyle = INK.deck; g.lineWidth = wide(e) + Math.max(2, 3 * s); g.stroke() } g.strokeStyle = MAIN.test(e.cls) ? INK.main : INK.road; g.lineWidth = wide(e); g.stroke() }
     g.strokeStyle = INK.tram; g.lineWidth = Math.max(1, 3 * s); g.setLineDash([9 * s + 2, 6 * s + 2]); for (const t of c.tram) { line(t); g.stroke() } g.setLineDash([])
   }
   private marks(g: CanvasRenderingContext2D, m: Marks, at: (x: number, z: number) => readonly [number, number], r: number, up: number, reach?: [number, number, number]) {

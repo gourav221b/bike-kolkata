@@ -5,3 +5,4 @@ dist
 data/osm-raw.json
 .shots
 .wrangler
+__pycache__/

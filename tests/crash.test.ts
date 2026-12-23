@@ -1,11 +1,9 @@
 // Rides into things on purpose and checks that both sides react sensibly.
-import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { City } from '../src/core/city'
+import { city } from './city'
 import { Bike, KINDS } from '../src/core/bike'
 import { Traffic, Walkers } from '../src/sim/traffic'
 
-const city = new City(JSON.parse(readFileSync('public/data/city.json', 'utf8')))
 const idle = { pedal: 0, brake: 0, steer: 0, sprint: false }, dt = 1 / 60
 const dir = (b: Bike) => [Math.sin(b.heading), -Math.cos(b.heading)]
 
@@ -24,9 +22,9 @@ test('no building can be ridden into, from any side, at full tilt', () => {
   let tried = 0, falls = 0
   for (let i = 0; i < city.buildings.length; i += 97) for (const kind of ['cycle', 'jupiter'] as const) {
     const t = city.buildings[i], a = i * 0.7, b = new Bike(city), r = t.r + 9, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r
-    if (city.blocked(x, z) || city.isWater(x, z)) continue
+    if (city.blocked(x, z) || city.push({ x, z }, 1) || city.isWater(x, z)) continue
     b.kind = KINDS[kind]; b.place(x, z, Math.atan2(t.x - x, -(t.z - z))); b.speed = b.kind.fast; tried++
-    for (let k = 0; k < 240; k++) { b.step(dt, { pedal: 1, brake: 0, steer: Math.sin(k / 30 + i), sprint: true }); if (b.down) falls++; expect(city.blocked(b.x, b.z), `building ${i}`).toBe(false); expect(Number.isFinite(b.x + b.z + b.heading + b.speed)).toBe(true) }
+    for (let k = 0; k < 240; k++) { b.step(dt, { pedal: 1, brake: 0, steer: Math.sin(k / 30 + i), sprint: true }); if (b.down) falls++; expect(city.blocked(b.x, b.z, b.y), `building ${i}`).toBe(false); expect(Number.isFinite(b.x + b.z + b.heading + b.speed)).toBe(true) }
   }
   expect(tried).toBeGreaterThan(100); expect(falls).toBeGreaterThan(0)
 })
@@ -35,7 +33,7 @@ test('heavy vehicles hardly notice, light ones go flying', () => {
   const pushed: Record<string, number> = {}
   for (const t of ['bus', 'taxi', 'scooter'] as const) {
     const tr = new Traffic(city, 0), b = new Bike(city), p = city.at(city.edges[0], 5); b.kind = KINDS.jupiter; b.place(p.x, p.z, 0); b.speed = 12
-    const o = { t, x: p.x, z: p.z - (t === 'bus' ? 2 : 1.35), h: Math.PI / 2, v: 0, ox: 0, oz: 0, oh: 0, wx: 0, wz: 0, spun: 0, hold: 0, fall: 0, over: 1, tilt: 0, seed: 0.4, horn: 0 }
+    const o = { t, x: p.x, y: 0, rise: 0, z: p.z - (t === 'bus' ? 2 : 1.35), h: Math.PI / 2, v: 0, ox: 0, oz: 0, oh: 0, wx: 0, wz: 0, spun: 0, hold: 0, fall: 0, over: 1, tilt: 0, seed: 0.4, horn: 0 }
     tr.cars.push(o as never); const before = b.kind.mass * b.vz, hit = tr.hit(b); expect(hit, t).not.toBeNull(); pushed[t] = Math.hypot(o.wx, o.wz)
     const M = { bus: 11000, taxi: 1350, scooter: 180 }[t]; expect(b.kind.mass * b.vz + M * o.wz).toBeCloseTo(before, -1) // momentum is kept
     expect(o.hold).toBeGreaterThan(1); expect(o.fall > 0).toBe(t === 'scooter')

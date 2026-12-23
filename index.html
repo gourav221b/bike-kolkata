@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Ride a bicycle through Kolkata</title>
-  <meta name="description" content="Ride a cycle or a TVS Jupiter down Park Street, Chowringhee and Red Road, deliver biryani, dodge the traffic police and race for the day's best time. Free, in your browser.">
+  <meta name="description" content="Ride a cycle or a TVS Jupiter down Park Street, over the Maa flyover and through Sector V to New Town, deliver biryani, dodge the traffic police and race for the day's best time. Free, in your browser.">
   <meta name="theme-color" content="#12336e">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Ride a bicycle through Kolkata">
@@ -23,13 +23,16 @@
 
   <main id="title">
     <h1><span lang="bn">কলকাতা</span> <span class="en">by bicycle</span></h1>
-    <p>Park Street, Chowringhee and the Maidan, at the speed they were meant to be seen.</p>
+    <p>From Park Street over the Maa flyover to New Town, on a cycle or a TVS Jupiter.</p>
+    <fieldset id="starts"><legend>Where to begin</legend></fieldset>
     <button id="start" type="button">Start riding</button>
     <p id="status" role="status">Painting the shop signs</p>
     <div id="track" aria-hidden="true"><div id="progress"></div></div>
     <noscript><p>The ride is drawn in 3D by JavaScript, so it needs JavaScript turned on.</p></noscript>
   </main>
   <a id="credits-link" href="/credits/">Credits</a>
+
+  <p id="wait" role="status" hidden></p>
 
   <div id="hud">
     <nav aria-label="Ride controls">

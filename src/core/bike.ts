@@ -30,9 +30,9 @@ export class Bike {
   wall = 0 // change of speed from the wall hit in this step
 
   constructor(private city: City) {}
-  place(x: number, z: number, heading: number) {
+  place(x: number, z: number, heading: number, y = 0) {
     this.x = x; this.z = z; this.heading = heading; this.speed = this.steer = this.lean = this.bump = this.kx = this.kz = this.spin = this.wobble = this.down = this.tumble = 0
-    this.y = this.city.height(x, z)
+    this.y = this.city.height(x, z, y)
   }
   get vx() { return Math.sin(this.heading) * this.speed + this.kx }
   get vz() { return -Math.cos(this.heading) * this.speed + this.kz }
@@ -59,7 +59,7 @@ export class Bike {
   fall(side: number) { this.down = 1e-3; this.side = side; const s = Math.sin(this.heading), c = Math.cos(this.heading); this.kx += s * this.speed; this.kz -= c * this.speed; this.speed = 0 }
 
   step(dt: number, i: BikeInput) {
-    const c = this.city, K = this.kind, near = c.nearest(this.x, this.z); this.wall = 0
+    const c = this.city, K = this.kind, near = c.nearest(this.x, this.z, this.y); this.wall = 0
     this.surface = near && near.d < near.edge.w / 2 ? 'road' : near && near.d < near.edge.w / 2 + near.edge.walk ? 'walk' : 'grass'
     const on = this.down ? { pedal: 0, brake: 0, steer: 0, sprint: false } : i
     const top = (on.sprint ? K.fast : K.top) * (this.surface === 'grass' ? K.grass : 1) * (1 - this.water * 0.55) * this.boost
@@ -68,6 +68,8 @@ export class Bike {
     if (this.speed > 0) this.speed = Math.max(0, this.speed - drag * dt - on.brake * K.brake * this.grip * dt)
     if (on.brake > 0 && this.speed <= 0.02) this.speed = Math.max(-1.3, this.speed - 1.6 * on.brake * dt) // walk it backwards
     else if (this.speed < 0) this.speed = Math.min(0, this.speed + 3 * dt)
+
+    if (near?.edge.y && !this.down) { const e = near.edge, on = Math.sin(this.heading) * near.dx - Math.cos(this.heading) * near.dz, rise = (c.at(e, Math.min(e.len, near.s + 2)).y - c.at(e, Math.max(0, near.s - 2)).y) / 4; if (Math.abs(this.speed) > 0.3 || on * rise < -0.02) this.speed -= 9.8 * 0.55 * rise * on * dt } // uphill and down
 
     const v = Math.abs(this.speed), limit = K.lock / (1 + v * v * 0.035)
     this.steer += (on.steer * limit - this.steer) * Math.min(1, dt * K.nimble)
@@ -81,13 +83,14 @@ export class Bike {
     const ox = this.x, oz = this.z
     this.x += this.vx * dt; this.z += this.vz * dt
     for (const b of this.body()) {
-      const p = { x: b.x, z: b.z }; if (b.a < 0 && !this.down || !c.push(p, b.r)) continue
+      const p = { x: b.x, z: b.z }; if (b.a < 0 && !this.down || !c.push(p, b.r, this.y)) continue
       const dx = p.x - b.x, dz = p.z - b.z, l = Math.hypot(dx, dz); if (l < 1e-5) continue
       this.x += dx; this.z += dz; this.wall = Math.max(this.wall, this.knock(b.a, dx / l, dz / l, Infinity) / K.mass)
     }
+    { const p = { x: this.x, z: this.z }; if (c.keep(p, 0.6, this.y)) { const dx = p.x - this.x, dz = p.z - this.z, l = Math.hypot(dx, dz); if (l > 1e-5) { this.x = p.x; this.z = p.z; this.wall = Math.max(this.wall, this.knock(0, dx / l, dz / l, Infinity) / K.mass) } } }
     const [x0, z0, x1, z1] = c.bounds
     this.x = Math.max(x0, Math.min(x1, this.x)); this.z = Math.max(z0, Math.min(z1, this.z))
-    if (c.isWater(this.x, this.z)) { this.x = ox; this.z = oz; this.speed = this.kx = this.kz = 0 }
+    if (this.y < 0.5 && c.isWater(this.x, this.z)) { this.x = ox; this.z = oz; this.speed = this.kx = this.kz = 0 }
 
     if (this.down) {
       this.down += dt; const up = this.down - FALL - LIE
@@ -96,7 +99,7 @@ export class Bike {
       if (up >= RISE) { this.down = this.tumble = this.kx = this.kz = this.spin = 0 }
     }
 
-    const y = c.height(this.x, this.z), was = this.y
+    const y = c.height(this.x, this.z, this.y), was = this.y
     this.y += (y - this.y) * Math.min(1, dt * 14)
     this.pitch += ((this.y - was) / Math.max(dt, 1e-3) * 0.05 - this.pitch) * Math.min(1, dt * 8)
     this.bump = Math.max(0, this.bump - dt * 2.2)
