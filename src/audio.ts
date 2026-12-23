@@ -1,9 +1,11 @@
 import VOICES from './voices.json'
 
 export type Line = 'scream' | 'curse' | 'angry' | 'hurt' | 'warn' | 'pump' | 'filled' | 'credit' | 'take' | 'happy' | 'late' | 'spilt' | 'empty' | 'tea' | 'snack' | 'bus' | 'papers' | 'plead' | 'mercy' | 'nomercy' | 'left' | 'right' | 'back' | 'here' | 'hail' | 'eat' | 'halt' | 'scared' | 'puja' | 'match'
+/** What people say instead when safe mode is on. */
+const CLEAN: Partial<Record<Line, Line>> = { curse: 'hurt', angry: 'warn' }
 /** Every sound is synthesised here except the voices, which scripts/audio/voices.py made. */
 export class Sound {
-  private c?: AudioContext; private out!: GainNode; private wind!: GainNode; private tyre!: GainNode; private tf!: BiquadFilterNode; private hum!: GainNode; private click = 0; private voices?: AudioBuffer; private hush: Record<string, number> = {}; private engine?: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode }; private revs = 0; private noise!: AudioBuffer; private caw = 3; on = true
+  private c?: AudioContext; private out!: GainNode; private wind!: GainNode; private tyre!: GainNode; private tf!: BiquadFilterNode; private hum!: GainNode; private click = 0; private voices?: AudioBuffer; private hush: Record<string, number> = {}; private engine?: { a: OscillatorNode; b: OscillatorNode; g: GainNode; f: BiquadFilterNode }; private revs = 0; private noise!: AudioBuffer; private caw = 3; on = true; safe = false
   start() {
     if (this.c) { void this.c.resume(); return } const c = (this.c = new AudioContext()); this.out = c.createGain(); this.out.gain.value = this.on ? 0.7 : 0; this.out.connect(c.destination)
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = w * 0.25 + b * 2.4 }
@@ -30,6 +32,7 @@ export class Sound {
   yelp() { for (const w of [0, 0.17, 0.31]) this.tone(980, 0.12, 0.12, 'triangle', 520, w) }
   /** Speaks a line. pan runs -1 to 1. Returns the words, for the caption, or nothing if someone else is already shouting that. */
   say(kind: Line, sex: 'm' | 'f', d: number, pan: number, pick = Math.random(), when = 0) {
+    if (this.safe) kind = CLEAN[kind] ?? kind
     const all = VOICES as [string, string, string, number, number][], set = all.filter((v) => v[0] === kind && v[1] === sex), v = set[Math.floor(pick * set.length) % set.length], now = performance.now() / 1000
     if (!v || d > 45 || now + when < (this.hush[kind] ?? 0)) return; this.hush[kind] = now + when + v[4] * 0.8
     const c = this.c; if (c && this.voices) { const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.voices; s.playbackRate.value = 0.96 + ((pick * 7.7) % 1) * 0.1; g.gain.value = Math.min(1.5, 7 / (d + 3.5)); p.pan.value = Math.max(-0.85, Math.min(0.85, pan)); s.connect(g).connect(p).connect(this.out); s.start(c.currentTime + when, v[3], v[4]) }

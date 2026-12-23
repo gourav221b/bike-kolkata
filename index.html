@@ -36,12 +36,13 @@
       <button id="vehicle" type="button" title="Change what you ride (V)">Cycle</button>
       <button id="camera" type="button" title="Change the view (C)">Rider view</button>
       <button id="hour" type="button" title="Change the time of day (T)">Winter afternoon</button>
-      <button id="sound" type="button" aria-pressed="true" title="Turn sound on or off (N)">Sound on</button>
+      <button id="open-options" type="button" title="Sound, safe mode, headlight and cheats (O)">Options</button>
       <button id="open-today" type="button" title="Race and special days (G)">Today</button>
       <button id="open-map" type="button" title="Open the map (M)">Map</button>
     </nav>
     <div id="where">
       <canvas id="mini" aria-hidden="true"></canvas>
+      <div id="compass" aria-hidden="true"><i></i><b>N</b></div>
       <div id="plate"><span id="plate-bn" lang="bn"></span><span id="plate-en"></span></div>
     </div>
     <div id="card" role="status"><strong><span id="card-bn" lang="bn"></span><span id="card-en"></span></strong><p id="card-line"></p></div>
@@ -58,6 +59,11 @@
       <dl><div><dt>to go</dt><dd id="tk-far"></dd></div><div class="job"><dt id="tk-late">time left</dt><dd id="tk-time"></dd></div><div class="job"><dt>pays</dt><dd id="tk-pay"></dd></div></dl>
       <button id="give-up" type="button">Give up this parcel</button>
     </section>
+    <section id="turn" aria-label="Directions" hidden>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path id="turn-arrow" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <div><strong id="turn-far"></strong><span id="turn-what"></span><small id="turn-rest"></small></div>
+      <button id="turn-stop" type="button">Stop</button>
+    </section>
     <p id="note" role="status"></p>
     <p id="count-in" aria-live="assertive"></p>
     <button id="act" type="button" hidden></button>
@@ -66,16 +72,37 @@
       <p id="cop-line"></p>
       <div><button id="cop-pay" type="button"></button><button id="cop-plead" type="button">Say sorry</button></div>
     </section>
+    <section id="over" role="dialog" aria-labelledby="over-title" hidden>
+      <h2 id="over-title"><span lang="bn">খেলা শেষ</span></h2>
+      <p id="over-why"></p>
+      <dl><div><dt>km ridden</dt><dd id="over-km"></dd></div><div><dt>jobs done</dt><dd id="over-jobs"></dd></div><div><dt>most money held</dt><dd id="over-most"></dd></div></dl>
+      <button id="over-again" type="button">Start again with ₹200</button>
+    </section>
     <p id="shout" role="status" lang="bn"></p>
-    <ul id="hints"><li><kbd>W</kbd> <span id="hint-go">pedal</span></li><li><kbd>S</kbd> brake</li><li><kbd>A</kbd><kbd>D</kbd> steer</li><li><kbd>Shift</kbd> <span id="hint-fast">stand on the pedals</span></li><li><kbd>Space</kbd> <span id="hint-bell">ring the bell</span></li><li><kbd>V</kbd> <span id="hint-ride">take the TVS Jupiter</span></li><li><kbd>C</kbd> change the view</li><li><kbd>G</kbd> race and special days</li><li>Stop in a red ring for a parcel</li><li>Drag to look around</li></ul>
+    <ul id="hints"><li><kbd>W</kbd> <span id="hint-go">pedal</span></li><li><kbd>S</kbd> brake</li><li><kbd>A</kbd><kbd>D</kbd> steer</li><li><kbd>Shift</kbd> <span id="hint-fast">stand on the pedals</span></li><li><kbd>Space</kbd> <span id="hint-bell">ring the bell</span></li><li><kbd>V</kbd> <span id="hint-ride">take the TVS Jupiter</span></li><li><kbd>C</kbd> change the view</li><li><kbd>G</kbd> race and special days</li><li><kbd>M</kbd> map and directions</li><li><kbd>O</kbd> options</li><li>Stop in a red ring for a parcel</li><li>Drag to look around</li></ul>
     <div id="stick" aria-label="Steer and pedal"><div id="knob"></div></div>
     <button id="bell" type="button" aria-label="Ring the bell"><span lang="bn">ক্রিং</span></button>
   </div>
 
   <dialog id="map" aria-labelledby="map-title">
     <header><h2 id="map-title">Where to?</h2><button id="close-map" type="button">Back to the ride</button></header>
-    <canvas id="big" aria-label="Street map. Pick a street to start riding there."></canvas>
-    <div><p>Pick a place, or tap any street on the map. Red squares have parcels waiting, dark blue squares sell petrol, and light blue squares want a lift.</p><ul id="places"></ul></div>
+    <div id="chart"><canvas id="big" aria-label="Street map. Pick a street to go there."></canvas><div id="zoom"><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button></div></div>
+    <div><div id="choice" hidden><p><strong id="choice-name"></strong> <span id="choice-far"></span></p><button id="choice-way" type="button">Show me the way</button><button id="choice-jump" type="button">Start from here</button></div><p id="map-help">Pick a place, or tap any street. Drag to move the map and scroll to zoom. Red squares have parcels waiting, dark blue squares sell petrol, and light blue squares want a lift.</p><ul id="places"></ul></div>
+  </dialog>
+  <dialog id="options" aria-labelledby="options-title">
+    <header><h2 id="options-title">Options</h2><button id="close-options" type="button">Back to the ride</button></header>
+    <section>
+      <button class="switch" id="sound" type="button" role="switch" aria-checked="true"><strong>Sound</strong><span>Everything you hear. The N key does this too.</span></button>
+      <button class="switch" id="safe" type="button" role="switch" aria-checked="false"><strong>Safe mode</strong><span>People complain politely instead of swearing at you, in sound and in writing.</span></button>
+      <button class="switch" id="beam" type="button" role="switch" aria-checked="true"><strong>Headlight after dark</strong><span>The L key does this too.</span></button>
+    </section>
+    <section>
+      <h3><label for="cheat">Cheat codes</label></h3>
+      <p>Type a word and press Enter. Cheats are switched off during a race.</p>
+      <div id="cheat-row"><input id="cheat" type="text" maxlength="12" autocomplete="off" autocapitalize="none" spellcheck="false"><button id="cheat-go" type="button">Use it</button></div>
+      <p id="cheat-word" role="status"></p>
+      <details><summary>Show the words</summary><dl id="cheat-list"></dl></details>
+    </section>
   </dialog>
   <dialog id="today" aria-labelledby="today-title">
     <header><h2 id="today-title">Today in Kolkata</h2><button id="close-today" type="button">Back to the ride</button></header>

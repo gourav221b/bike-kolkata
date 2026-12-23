@@ -69,6 +69,12 @@ The rules live in `src/sim/errands.ts`, with no drawing code. Stop in a red ring
 
 `scripts/play.mjs` plays and photographs all of these.
 
+## Directions, options and cheats
+
+Pick anywhere on the map and choose "Show me the way" for a route, a blue trail on the road and a banner with the next turn, or "Start from here" to begin there. Options (O) has sound, the headlight, safe mode, which swaps every rude line for a polite one, and a box for cheat words. The words are listed there and in `src/sim/loot.ts`. If the police catch you and you cannot pay, the game is over and you start again with ₹200. `scripts/town.mjs` photographs all of this.
+
+The blue and yellow bus is modelled in code (`bluebus` in `src/render/vehicles.ts`) after photographs of Kolkata's private buses, with no maker's badge.
+
 ## The daily race
 
 `src/sim/race.ts` turns the date in Kolkata into a course, so everyone gets the same one without a server. Best times go to `worker/index.ts`, a small Cloudflare Worker that keeps each day's board in its own Durable Object and deletes it three days later. It stores a name, a time and a random number made in the player's browser, and nothing else. It refuses times too quick to be possible, but the race runs in the browser, so a determined cheat could still post a false time. Names are public and are not moderated. On hosts without the Worker, races still work and only your own best is kept. To try the scoreboard on your own machine, run `npm run build && npx wrangler dev`.

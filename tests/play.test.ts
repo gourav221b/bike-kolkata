@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { City } from '../src/core/city'
 import { Bike, KINDS } from '../src/core/bike'
-import { turnAhead } from '../src/core/router'
+import { nextStep, Router, turnAhead } from '../src/core/router'
 import { Errands } from '../src/sim/errands'
+import { Loot } from '../src/sim/loot'
+import { Sound } from '../src/audio'
+import VOICES from '../src/voices.json'
 import { Patrol } from '../src/sim/patrol'
 import { signal } from '../src/sim/traffic'
 import { course, GATE, Race, SHORTEST } from '../src/sim/race'
@@ -57,4 +60,21 @@ test('every day has one fair race course', () => {
   expect(seen.size).toBe(120)
   const r = new Race(), b = rider('cycle'), c = course(city, '2026-12-23'); r.begin(c, b); const got: string[] = []; for (let i = 0; i < 200; i++) { const e = r.step(dt, b); if (e) got.push(e) } expect(got).toEqual(['tick', 'tick', 'go'])
   for (let i = 1; i < 6; i++) { b.place(c.points[i].x, c.points[i].z, 0); const e = r.step(dt, b); expect(e).toBe(i === 5 ? 'done' : 'gate') } expect(r.state).toBe('off')
+})
+
+test('directions name the next bend and how far it is', () => {
+  const L = [0, 0, 0, -60, 0, -120, -80, -120], a = nextStep(L, 0)!; expect(a.turn).toBe('left'); expect(a.far).toBeGreaterThan(108); expect(a.far).toBeLessThan(132); expect(nextStep(L, Math.PI)!.turn).toBe('back'); expect(nextStep([0, 0, 0, -200], 0)).toBeNull()
+  // Following the directions to every landmark must lead there.
+  const r = new Router(city); for (const p of city.places) { const h = city.closest(p.x, p.z)!; r.aim(h.x, h.z); const w = r.route(0, 0), n = w.pts.length; expect(Math.hypot(w.pts[n - 2] - h.x, w.pts[n - 1] - h.z), p.id).toBeLessThan(15) }
+})
+test('dropped money adds up and is picked up once', () => {
+  const l = new Loot(), b = rider('cycle'); b.place(0, 0, 0); l.spill(0, 0, 130); expect(l.drops.reduce((s, d) => s + d.rupees, 0)).toBe(130); let got = 0
+  for (const d of [...l.drops]) { b.place(d.x, d.z, 0); for (let i = 0; i < 60; i++) got += l.step(dt, b) } expect(got).toBe(130); expect(l.drops.length).toBe(0)
+})
+test('a hit is only punished when a constable sees it and is on duty', () => {
+  const p = new Patrol(city, posts, 3), b = rider('jupiter'), at = p.posts[0]; b.place(at.x, at.z, 0); for (let i = 0; i < 400; i++) { b.x = at.x + Math.sin(i / 20) * 4; p.step(dt, 0, b) } p.off = 5; p.report(); p.step(dt, 0, b); expect(p.state).toBe('watch'); p.off = 0; p.step(dt, 0, b); expect(p.state).toBe('watch'); p.report(); p.step(dt, 0, b); expect(p.state).toBe('chase'); expect(p.offence).toBe('hit')
+})
+test('safe mode never says anything rude', () => {
+  const s = new Sound(); s.safe = true; const rude = new Set((VOICES as unknown as string[][]).filter((v) => v[0] === 'curse' || v[0] === 'angry').map((v) => v[2]))
+  for (const k of ['curse', 'angry', 'hurt', 'warn', 'scream'] as const) for (const g of ['m', 'f'] as const) for (let i = 0; i < 20; i++) { const w = s.say(k, g, 1, 0, i / 20, i * 100); if (w) expect(rude.has(w), w).toBe(false) }
 })

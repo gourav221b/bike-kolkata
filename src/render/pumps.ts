@@ -47,3 +47,28 @@ export class Rings {
   add(x: number, z: number, color: string, tall: number, wide = 1) { const q = this.set[this.n++]; if (!q) return; const t = U.time.value; for (const m of q.mat) m.color.set(color); q.ring.position.set(x, 0.05, z); q.ring.scale.setScalar(wide * (1 + Math.sin(t * 3) * 0.03)); q.beam.position.set(x, 0.05, z); q.beam.scale.set(wide, tall, wide) }
   end() { this.set.forEach((q, i) => { q.ring.visible = q.beam.visible = i < this.n }) }
 }
+
+/** A blue ribbon laid on the road ahead, with arrows that run the way you should go. */
+export class Trail {
+  mesh: THREE.Mesh; private pos: Float32Array; private uv: Float32Array; private tex: THREE.CanvasTexture; private readonly n = 46
+  constructor() {
+    const k = document.createElement('canvas'); k.width = 32; k.height = 64; const c = k.getContext('2d')!; c.fillStyle = '#2f7be8'; c.fillRect(0, 0, 32, 64); c.fillStyle = '#dcebff'; c.beginPath(); c.moveTo(4, 40); c.lineTo(16, 22); c.lineTo(28, 40); c.lineTo(28, 50); c.lineTo(16, 32); c.lineTo(4, 50); c.fill(); this.tex = new THREE.CanvasTexture(k); this.tex.wrapT = THREE.RepeatWrapping; this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8
+    const g = new THREE.BufferGeometry(), idx: number[] = [], col = new Float32Array(this.n * 8); this.pos = new Float32Array(this.n * 6); this.uv = new Float32Array(this.n * 4); for (let i = 0; i < this.n; i++) { const a = Math.min(1, i / 4) * Math.min(1, (this.n - 1 - i) / 12) * 0.72; col.set([1, 1, 1, a, 1, 1, 1, a], i * 8); if (i) { const b = i * 2; idx.push(b - 2, b - 1, b, b - 1, b + 1, b) } }
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(idx)
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.visible = false
+  }
+  /** Lays the ribbon along the first hundred metres or so of a route. */
+  lay(pts: number[] | null, height: (x: number, z: number) => number) {
+    this.mesh.visible = !!pts && pts.length > 5; if (!pts || !this.mesh.visible) return; this.tex.offset.y = -((U.time.value * 0.9) % 1)
+    let i = 2, x = pts[0], z = pts[1], far = 0, dx = 0, dz = -1; const step = 2.4
+    for (let k = 0; k < this.n; k++) { let go = k ? step : 0; while (go > 0 && i < pts.length) { const l = Math.hypot(pts[i] - x, pts[i + 1] - z); if (l > 0.05) { const a = (pts[i] - x) / l, b = (pts[i + 1] - z) / l; dx += (a - dx) * 0.6; dz += (b - dz) * 0.6 } if (l <= go) { x = pts[i]; z = pts[i + 1]; go -= l; far += l; i += 2 } else { x += ((pts[i] - x) / l) * go; z += ((pts[i + 1] - z) / l) * go; far += go; go = 0 } }
+      const q = Math.hypot(dx, dz) || 1, y = height(x, z) + 0.06, w = 0.55; this.pos.set([x + (dz / q) * w, y, z - (dx / q) * w, x - (dz / q) * w, y, z + (dx / q) * w], k * 6); this.uv.set([0, far / 2.2, 1, far / 2.2], k * 4) }
+    const g = this.mesh.geometry; g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true
+  }
+}
+/** Loose banknotes on the road. */
+export class Notes {
+  mesh: THREE.InstancedMesh; private o = new THREE.Object3D()
+  constructor() { const m = new Mesher(); m.glow = 0.8; m.color('#e9cf74').box(0.42, 0.015, 0.2, 0, 0, 0); m.color('#8f5f1c').box(0.12, 0.018, 0.12, 0.08, 0.001, 0); m.glow = 0; this.mesh = new THREE.InstancedMesh(m.build(), solidMaterial(null), 40); this.mesh.frustumCulled = false }
+  draw(at: { x: number; z: number; age: number }[], t: number) { let n = 0; for (const p of at) { if (n >= 40) break; const up = Math.min(1, p.age * 1.6), fade = p.age > 40 ? Math.max(0.01, (45 - p.age) / 5) : 1; this.o.position.set(p.x, 0.16 + 0.12 * Math.sin(t * 2 + p.x) + Math.sin(up * Math.PI) * 1.1, p.z); this.o.rotation.set(0.35, t * 1.6 + p.z, 0); this.o.scale.setScalar(2.1 * fade); this.o.updateMatrix(); this.mesh.setMatrixAt(n++, this.o.matrix) } this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true }
+}

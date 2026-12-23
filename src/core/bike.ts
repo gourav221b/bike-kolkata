@@ -26,6 +26,7 @@ export class Bike {
   side = 1; tumble = 0 // which way it went over, and how far: 0 upright, 1 flat
   water = 0 // how deep the water is, 0 to 1
   grip = 1 // brakes in the wet
+  boost = 1 // a cheat
   wall = 0 // change of speed from the wall hit in this step
 
   constructor(private city: City) {}
@@ -61,8 +62,8 @@ export class Bike {
     const c = this.city, K = this.kind, near = c.nearest(this.x, this.z); this.wall = 0
     this.surface = near && near.d < near.edge.w / 2 ? 'road' : near && near.d < near.edge.w / 2 + near.edge.walk ? 'walk' : 'grass'
     const on = this.down ? { pedal: 0, brake: 0, steer: 0, sprint: false } : i
-    const top = (on.sprint ? K.fast : K.top) * (this.surface === 'grass' ? K.grass : 1) * (1 - this.water * 0.55)
-    if (on.pedal > 0) this.speed += Math.max(0, 1 - this.speed / top) * (on.sprint ? K.hard : K.pull) * on.pedal * dt
+    const top = (on.sprint ? K.fast : K.top) * (this.surface === 'grass' ? K.grass : 1) * (1 - this.water * 0.55) * this.boost
+    if (on.pedal > 0) this.speed += Math.max(0, 1 - this.speed / top) * (on.sprint ? K.hard : K.pull) * this.boost ** 1.5 * on.pedal * dt
     const drag = 0.12 + this.speed * this.speed * 0.006 + (this.surface === 'grass' ? 0.5 : 0) + this.water * 2.6 * Math.min(1, Math.abs(this.speed) / 4)
     if (this.speed > 0) this.speed = Math.max(0, this.speed - drag * dt - on.brake * K.brake * this.grip * dt)
     if (on.brake > 0 && this.speed <= 0.02) this.speed = Math.max(-1.3, this.speed - 1.6 * on.brake * dt) // walk it backwards

@@ -17,11 +17,11 @@ class Skin {
     const k = document.createElement('canvas'); k.width = k.height = PX; this.c = k.getContext('2d')!; this.c.fillStyle = base; this.c.fillRect(0, 0, PX, PX); this.c.fillStyle = '#fff'; this.c.fillRect(0, 0, PX, 14)
   }
   /** Paint both sides at once. x is metres back from the nose, y metres up. */
-  side(f: (c: CanvasRenderingContext2D, text: (s: string, x: number, y: number, size: number, col: string, font?: string, max?: number) => void) => void) {
+  side(f: (c: CanvasRenderingContext2D, text: (s: string, x: number, y: number, size: number, col: string, font?: string, max?: number) => void, left: boolean) => void) {
     for (const [r, flip] of [[R.L, false], [R.Rr, true]] as const) {
       const c = this.c, sx = r[2] / this.d.len, sy = r[3] / this.d.h; c.save(); c.beginPath(); c.rect(r[0], r[1], r[2], r[3]); c.clip()
       if (flip) c.setTransform(-sx, 0, 0, -sy, r[0] + r[2], r[1] + r[3]); else c.setTransform(sx, 0, 0, -sy, r[0], r[1] + r[3])
-      f(c, (s, x, y, size, col, font = BN, max) => { c.save(); c.transform(flip ? -0.01 * (sy / sx) : 0.01 * (sy / sx), 0, 0, -0.01, x, y); c.font = `700 ${size * 100}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, 0, 0, max && (max * 100 * sx) / sy); c.restore() }); c.restore()
+      f(c, (s, x, y, size, col, font = BN, max) => { c.save(); c.transform(flip ? -0.01 * (sy / sx) : 0.01 * (sy / sx), 0, 0, -0.01, x, y); c.font = `700 ${size * 100}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, 0, 0, max && (max * 100 * sx) / sy); c.restore() }, !flip); c.restore()
     }
   }
   /** Front (or back) view. x is metres from the centre line. */
@@ -74,6 +74,29 @@ function tram() {
   m.push(0, 0, 8.79); lampPair(m, 0, 1.24, 0, 0.13); m.pop(); m.color('#2b2f31').tube([[0, 3.1, 4.4], [0, 4.2, 3.2], [0, 5.35, 2.4]], 0.035, 6).box(1.2, 0.05, 0.08, 0, 5.35, 2.4).box(0.12, 0.12, 0.8, 0, 0.5, 0)
   return { geo: m.build(), tex: s.tex(), len: 17.6 }
 }
+/** The blue and yellow private bus. The door is on the left, and the maker's badge is left off. */
+function bluebus() {
+  const d = { len: 10.4, w: 2.5, h: 3.2 }, s = new Skin(d, '#1f6fc4'), m = new Mesher(), BLUE = '#1f6fc4', DEEP = '#1a5da8', YEL = '#f2a91c', SILVER = '#c9ced1', GLASS = '#1c262c'
+  const band = (c: CanvasRenderingContext2D, x: number, w: number) => { c.fillStyle = YEL; c.fillRect(x, 1.12, w, 0.5); c.fillStyle = SILVER; c.fillRect(x, 1.62, w, 0.12); c.fillStyle = '#8f979b'; for (const y of [1.65, 1.69]) c.fillRect(x, y, w, 0.012) }
+  s.side((c, text, left) => {
+    band(c, 0, 11); c.fillStyle = '#c23321'; c.fillRect(0.9, 1.12, 8.9, 0.09); c.fillStyle = '#1e7a3c'; for (let x = 0.9; x < 9.8; x += 0.26) { c.beginPath(); c.moveTo(x, 1.12); c.lineTo(x + 0.13, 1.21); c.lineTo(x + 0.26, 1.12); c.fill() }
+    rr(c, 0.22, 1.86, 0.46, 0.86, 0.12, GLASS); for (let i = 0; i < 10; i++) { const x = 0.86 + i * 0.93; if (left && (i === 1 || i === 9)) continue; rr(c, x, 1.84, 0.8, 0.88, 0.06, SILVER); rr(c, x + 0.05, 1.89, 0.7, 0.36, 0.03, GLASS); rr(c, x + 0.05, 2.3, 0.7, 0.36, 0.03, i % 3 ? '#dfe4e2' : GLASS) }
+    if (left) for (const x of [1.78, 9.22]) { rr(c, x, 0.42, 0.84, 2.3, 0.04, '#0e1417'); c.fillStyle = '#d8b13a'; c.fillRect(x + 0.4, 0.9, 0.04, 1.5) } else { rr(c, 1.7, 1.0, 0.9, 0.05, 0, DEEP); text('Emergency gate', 1.95, 1.4, 0.13, '#b3202c', HAND) }
+    text('ধর্মতলা', 4.0, 1.4, 0.32, '#12336e', HAND, 1.5); text('পার্ক স্ট্রিট', 5.8, 1.4, 0.32, '#b3202c', HAND, 1.7); text('পার্ক সার্কাস', 7.7, 1.4, 0.32, '#12336e', HAND, 1.7); text('হাত দেখালে থামবে', 5.6, 0.82, 0.24, '#f7d774', HAND, 3); c.fillStyle = DEEP; c.fillRect(0, 0.3, 11, 0.1)
+  })
+  s.end('F', (c, text) => {
+    band(c, -2, 4); for (const x of [-1.12, 0.03]) { rr(c, x, 1.82, 1.09, 0.84, 0.06, SILVER); rr(c, x + 0.05, 1.87, 0.99, 0.74, 0.04, GLASS) } c.strokeStyle = '#0c0e0f'; c.lineWidth = 0.025; for (const x of [-0.75, 0.4]) { c.beginPath(); c.moveTo(x, 1.86); c.lineTo(x + 0.42, 2.25); c.stroke() }
+    c.fillStyle = '#123f74'; for (const [x, w] of [[-1.08, 0.5], [-0.48, 0.96], [0.58, 0.5]]) for (let k = 0; k < 6; k++) c.fillRect(x, 0.62 + k * 0.075, w, 0.038); text('কলকাতা', 0, 1.38, 0.24, '#12336e', HAND); c.fillStyle = '#e8641c'; c.fillRect(-1.12, 1.3, 0.2, 0.1); c.fillRect(0.92, 1.3, 0.2, 0.1); c.fillStyle = DEEP; c.fillRect(-2, 0.28, 4, 0.3); text('আস্তে চলুন', -0.62, 0.44, 0.17, '#f7d774', HAND); text('৪০ কিমি', 0.66, 0.44, 0.17, '#f7d774', HAND)
+  })
+  s.end('B', (c, text) => { band(c, -2, 4); rr(c, -0.95, 1.86, 1.9, 0.76, 0.08, GLASS); text('হর্ন দিন', 0, 0.86, 0.34, '#f7d774', HAND); text('আবার দেখা হবে', 0, 1.39, 0.26, '#12336e', HAND) })
+  loft(m, d, [{ z: -5.2, hw: 1.06, y0: 0.55, y1: 2.86, n: 6 }, { z: -4.95, hw: 1.22, y0: 0.42, y1: 3.02, n: 6, top: 0.94 }, { z: 4.7, hw: 1.22, y0: 0.42, y1: 3.02, n: 6, top: 0.94 }, { z: 5.04, hw: 1.2, y0: 0.42, y1: 2.94, n: 6, top: 0.92 }, { z: 5.2, hw: 1.13, y0: 0.5, y1: 2.72, n: 6, top: 0.9 }], 36)
+  // Roof board, bumper, mirrors, rails
+  m.color(BLUE).box(1.36, 0.5, 0.42, 0, 2.86, 4.84); m.color('#f3efe0'); m.glow = 1.2; m.box(1.18, 0.36, 0.02, 0, 2.93, 5.06); m.glow = 0; m.color('#b3202c').box(0.4, 0.32, 0.012, 0, 2.95, 5.075); m.color('#12336e'); for (const x of [-0.4, 0.4]) m.box(0.26, 0.05, 0.012, x, 3.14, 5.075).box(0.3, 0.05, 0.012, x, 3.02, 5.075)
+  m.color('#fff6d8'); for (const [x, w] of [[-0.09, 0.05], [0.09, 0.05]]) m.box(w, 0.22, 0.012, x, 3, 5.084)
+  m.color(DEEP).box(2.46, 0.22, 0.16, 0, 0.34, 5.24); m.color('#ffd21f').box(0.52, 0.13, 0.02, 0, 0.2, 5.3); m.color('#22282b'); for (const x of [-1, 1]) m.box(0.05, 0.05, 0.3, 1.24 * x, 2.3, 5).box(0.09, 0.36, 0.2, 1.36 * x, 2.05, 5.12)
+  m.color(SILVER); for (const x of [-0.7, 0.7]) m.box(0.04, 0.05, 6.4, x, 3.08, -0.6); m.color('#17181a').box(2, 0.26, 9, 0, 0.26, 0); lampPair(m, 0.92, 0.86, 5.19, 0.12); tails(m, 1.0, 0.8, -5.2, 0.12, 0.2); wheels(m, 0.48, 1.1, [3.25, -2.75], '#8a9094', 0.26)
+  return { geo: m.build(), tex: s.tex(), len: 10.4 }
+}
 function rickshaw() {
   const m = new Mesher(); for (const s of [-1, 1]) { m.push(0.52 * s, 0.5, 0); m.rot('z', Math.PI / 2); const ring = Array.from({ length: 25 }, (_, i) => [Math.cos((i / 24) * 6.2832) * 0.48, 0, Math.sin((i / 24) * 6.2832) * 0.48]); m.color('#2a211a').tube(ring, 0.028, 6, false); m.color('#a5341f'); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; m.tube([[0, 0, 0], [Math.cos(a) * 0.47, 0, Math.sin(a) * 0.47]], 0.012, 4, false) } m.cyl(0.07, 0.14, 0, -0.07, 0, 8); m.pop() }
   m.color('#7a4a24').box(0.92, 0.07, 0.8, 0, 0.62, -0.02).box(0.92, 0.3, 0.06, 0, 0.62, 0.36); m.color('#a01f22').box(0.86, 0.13, 0.48, 0, 0.78, -0.12); m.push(0, 0.85, -0.36); m.rot('x', -0.16); m.box(0.86, 0.5, 0.09); m.pop(); m.color('#7a4a24'); for (const s of [-1, 1]) { m.tube([[0.4 * s, 0.62, -0.4], [0.4 * s, 0.6, 0.5], [0.33 * s, 0.3, 1.5], [0.3 * s, 0.1, 2.0]], 0.026, 6); m.tube([[0.44 * s, 0.7, 0.2], [0.46 * s, 1.02, 0.12], [0.45 * s, 1.0, -0.38]], 0.02, 5) } m.tube([[-0.3, 0.13, 1.94], [0.3, 0.13, 1.94]], 0.022, 6)
@@ -86,15 +109,15 @@ function scooter() {
   return { geo: m.build(), tex: null, len: 1.8 }
 }
 
-export type VType = 'taxi' | 'car' | 'nano' | 'lorry' | 'bus' | 'auto' | 'tram' | 'rickshaw' | 'cyclerick' | 'scooter' | 'motorbike' | 'cart'
-export const VLEN: Record<VType, number> = { taxi: 4.3, car: 3.9, nano: 3.1, lorry: 8.4, cyclerick: 2.65, cart: 1.55, bus: 11.2, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8, motorbike: 2.1 }
+export type VType = 'taxi' | 'car' | 'nano' | 'lorry' | 'bus' | 'bluebus' | 'auto' | 'tram' | 'rickshaw' | 'cyclerick' | 'scooter' | 'motorbike' | 'cart'
+export const VLEN: Record<VType, number> = { taxi: 4.3, car: 3.9, nano: 3.1, lorry: 8.4, cyclerick: 2.65, cart: 1.55, bus: 11.2, bluebus: 10.6, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8, motorbike: 2.1 }
 export interface Look { lods: THREE.BufferGeometry[]; mat: THREE.Material; depth?: THREE.Material; lamps?: THREE.BufferGeometry }
 /** The bicycle you ride, seen from outside. */
 export function roadster(models: Models): Look { const { m, depth } = packedMaterial(models.tex.bicycle, { roughness: 0.4, metalness: 0.2, vertexColors: true, envMapIntensity: 1.2, side: THREE.DoubleSide }); return { lods: models.m.bicycle.lods, mat: m, depth } }
 /** The scooter you ride. */
 export function jupiter(models: Models): Look { const { m, depth } = packedMaterial(models.tex.jupiter, { roughness: 0.55, metalness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide }), q = new Mesher(); q.glow = 6; q.color('#fff2cf').ball(0.07, 0.05, 0.03, 0, 0.98, 0.62, 8, 5); q.color('#c01a10').ball(0.09, 0.04, 0.03, 0, 0.62, -0.9, 8, 5); return { lods: models.m.jupiter.lods, mat: m, depth, lamps: q.build() } }
 export function vehicleModels(models: Models) {
-  const make = { tram, rickshaw, scooter }
+  const make = { tram, bluebus, rickshaw, scooter }
   const out = Object.fromEntries(Object.entries(make).map(([k, f]) => { const o = f(); return [k, { lods: [o.geo], mat: solidMaterial(o.tex, { roughness: 0.34, metalness: 0.08, envMapIntensity: 1.1, side: k === 'rickshaw' ? THREE.DoubleSide : THREE.FrontSide }) }] })) as unknown as Record<VType, Look>
   // Head and tail lamps for the downloaded models: [x, y, z front, z back, size].
   for (const [k, file, l, two] of [
@@ -106,6 +129,20 @@ export function vehicleModels(models: Models) {
     for (const [x, y, f, b, r] of l) { q.color('#fff2cf').ball(r, r, 0.03, x, y, f, 8, 5); q.color('#c01a10').ball(r, r * 0.8, 0.03, x, y, b, 8, 5) } out[k] = { lods: m.lods, mat, depth, lamps: l.length ? q.build() : undefined }
   }
   return out
+}
+const LIT: Partial<Record<VType, number>> = { taxi: 1, car: 1, nano: 0.9, lorry: 1.3, bus: 1.3, bluebus: 1.3, auto: 0.8, scooter: 0.6, motorbike: 0.7, tram: 1.2 }
+/** The light each vehicle throws on the road ahead after dark. */
+export class Beams {
+  mesh: THREE.InstancedMesh; private o = new THREE.Object3D(); private n = 0; private mat: THREE.MeshBasicMaterial
+  constructor(max = 90) {
+    const k = document.createElement('canvas'); k.width = 64; k.height = 128; const c = k.getContext('2d')!, im = c.createImageData(64, 128)
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const v = 1 - y / 127, half = 0.16 + v * 0.78, u = Math.abs((x - 31.5) / 32) / half, a = Math.max(0, 1 - u * u) * Math.min(1, v * 9) * (1 - v) ** 1.5 * 1.5, i = (y * 64 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = Math.min(255, a * 255); im.data[i + 3] = 255 }
+    c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(k), g = new THREE.PlaneGeometry(5.4, 13).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 6.5)
+    this.mat = new THREE.MeshBasicMaterial({ map: t, color: '#ffdca0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.mesh = new THREE.InstancedMesh(g, this.mat, max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3
+  }
+  begin() { this.n = 0 }
+  add(t: VType | 'jupiter' | 'cycle', x: number, y: number, z: number, ry: number) { const s = t === 'jupiter' ? 1 : t === 'cycle' ? 0.6 : LIT[t]; if (!s || this.n >= this.mesh.instanceMatrix.count) return; const f = t === 'jupiter' || t === 'cycle' ? 0.7 : VLEN[t] / 2 - 0.1; this.o.position.set(x + Math.sin(ry) * f, y + 0.035, z + Math.cos(ry) * f); this.o.rotation.y = ry; this.o.scale.set(s, 1, s); this.o.updateMatrix(); this.mesh.setMatrixAt(this.n++, this.o.matrix) }
+  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0 && U.night.value > 0.05; this.mat.opacity = U.night.value * 0.55; this.mesh.instanceMatrix.needsUpdate = true }
 }
 /** A pool of one vehicle that can be refilled every frame, with a lighter copy for distance. */
 export class Fleet {

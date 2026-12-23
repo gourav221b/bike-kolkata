@@ -77,6 +77,9 @@ export class Errands {
   /** Pays for something to eat. */
   eat(s: Snack) { if (this.rupees < s.cost) return false; this.rupees -= s.cost; this.energy = Math.min(1, this.energy + s.gain); this.tired = false; return true }
   giveUp() { this.job = null; this.streak = 0; this.rest = 4 }
+  fill() { this.litres = TANK; this.low = this.stalled = false }
+  /** Back to the first day, with empty hands. */
+  reset() { this.rupees = 200; this.litres = 2; this.energy = 1; this.streak = this.done = 0; this.tired = this.low = this.stalled = false; this.job = null; this.fares = []; this.rest = 3 }
   fine() { const pay = Math.min(50, Math.floor(this.rupees)); this.rupees -= pay; return pay }
   get dry() { return this.litres <= 0 }
 

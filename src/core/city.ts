@@ -132,7 +132,13 @@ export class City {
     return out
   }
 
-  /** Streets with any part within r metres, wide ones first in the running. */
+  /** The nearest street, however far off it is. */
+  closest(x: number, z: number): Hit | null {
+    const h = this.nearest(x, z); if (h) return h
+    for (const r of [80, 160, 320, 640, 1500, 4000]) { let best: { x: number; z: number } | null = null, bd = 1e9; for (const e of this.around(x, z, r)) for (let s = 0; s <= e.len; s += 4) { const p = this.at(e, s), d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p } } if (best) return this.nearest(best.x, best.z) }
+    return null
+  }
+  /** Streets with any part within r metres. */
   around(x: number, z: number, r: number) {
     return this.edges.filter((e) => { for (let s = 0; s < e.len; s += 25) { const p = this.at(e, s); if (Math.hypot(p.x - x, p.z - z) < r) return true } return false })
   }
