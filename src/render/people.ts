@@ -43,6 +43,11 @@ function personMaterial() {
   return { m, depth }
 }
 const SAREE = ['#b8232f', '#e9e2cf', '#d98b1f', '#1f6e5a', '#8a1e5c', '#2a4d9b', '#e3c23c', '#c9502b'], WASH = ['#ffffff', '#ffffff', '#ffe2c4', '#cfe0f2', '#f4c9c0', '#d6e8cf', '#f3e3a8', '#b9c2cc']
+/** Tips someone over by a radians, about a level axis through their feet. */
+export interface Tip { x: number; z: number; a: number }
+/** Who this walker is, decided by their number. Children always get out of the way in time. */
+export const isKid = (seed: number) => { const r = hash(seed * 91); return r >= 0.17 && r < 0.21 }
+export const voiceOf = (seed: number): 'm' | 'f' => (hash(seed * 91) < 0.17 ? 'f' : PEOPLE[Math.floor(hash(seed * 17) * PEOPLE.length)].startsWith('f') ? 'f' : 'm')
 export type Act = 'walk' | 'stand' | 'wait' | 'sit'
 
 /** Walks scanned people through captured motion on the graphics chip: each copy only stores which moment of which clip it is in. */
@@ -59,7 +64,7 @@ function posed(model: Model) {
 interface Set3 { mesh: THREE.InstancedMesh; extra: THREE.InstancedBufferAttribute; n: number }
 
 export class Crowd {
-  group = new THREE.Group(); private hand: Record<string, Set3> = {}; private folk: Set3[][] = []; private clips: Clip[][] = []; private o = new THREE.Object3D(); private c = new THREE.Color(); private eye = { x: 0, z: 0 }
+  group = new THREE.Group(); private hand: Record<string, Set3> = {}; private folk: Set3[][] = []; private clips: Clip[][] = []; private o = new THREE.Object3D(); private c = new THREE.Color(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private eye = { x: 0, z: 0 }
   constructor(models: Models, max: number) {
     const { m, depth } = personMaterial()
     for (const far of [false, true]) for (const k of ['saree', 'kid'] as Dress[]) this.hand[k + (far ? '-far' : '')] = this.make(person(k, far ? 0.42 : 1), m, depth, max, 'aWalk', 2, !far)
@@ -71,8 +76,8 @@ export class Crowd {
   private all() { return [...Object.values(this.hand), ...this.folk.flat()] }
   begin(x: number, z: number) { this.eye = { x, z }; for (const s of this.all()) s.n = 0 }
   /** phase is in radians per stride for walking, seconds for everything else. */
-  add(seed: number, x: number, y: number, z: number, ry: number, phase: number, act: Act, who = -1) {
-    const d = Math.hypot(x - this.eye.x, z - this.eye.z), r = hash(seed * 91), dress: Dress | null = who < 0 && act !== 'sit' ? (r < 0.17 ? 'saree' : r < 0.21 ? 'kid' : null) : null, put = (s: Set3, h: number, tint: string) => { this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.scale.setScalar(h); this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n, this.c.set(tint)) }
+  add(seed: number, x: number, y: number, z: number, ry: number, phase: number, act: Act, who = -1, tip?: Tip) {
+    const d = Math.hypot(x - this.eye.x, z - this.eye.z), r = hash(seed * 91), dress: Dress | null = who < 0 && act !== 'sit' ? (r < 0.17 ? 'saree' : r < 0.21 ? 'kid' : null) : null, put = (s: Set3, h: number, tint: string) => { this.o.position.set(x, y, z); this.o.rotation.set(0, ry, 0); if (tip) this.o.quaternion.premultiply(this.q.setFromAxisAngle(this.v.set(tip.x, 0, tip.z), tip.a)); this.o.scale.setScalar(h); this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n, this.c.set(tint)) }
     if (dress) { const s = this.hand[d > 26 ? dress + '-far' : dress]; if (s.n >= s.mesh.instanceMatrix.count) return; put(s, (dress === 'kid' ? 0.68 : 0.94) * (0.95 + hash(seed * 33) * 0.1), SAREE[Math.floor(hash(seed * 71) * 8)]); s.extra.setXY(s.n++, phase, act === 'walk' ? 1 : 0); return }
     const k = who < 0 ? Math.floor(hash(seed * 17) * PEOPLE.length) : who, set = this.folk[k]; let l = d < 8 ? 0 : d < 30 ? 1 : 2; if (l === 0 && set[0].n >= set[0].mesh.instanceMatrix.count) l = 1; const s = set[l]; if (s.n >= s.mesh.instanceMatrix.count) return
     const c = this.clips[k][act === 'walk' ? 0 : act === 'stand' ? 1 : act === 'wait' ? 2 : 3]; let f = 0

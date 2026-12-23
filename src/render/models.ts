@@ -11,7 +11,7 @@ export const UNPACK = 32767 / 2000
 export class Models {
   m: Record<string, Model> = {}; tex: Record<string, THREE.Texture> = {}
   async load(base: string, aniso: number, tick: (done: number) => void) {
-    const names = [...PEOPLE, 'goat', 'dog', 'auto', 'bus', 'motorbike'], pics = [...PEOPLE, 'goat', 'goat2', 'dog', 'auto', 'bus', 'leaf-ash', 'leaf-aspen', 'leaf-pine', 'bark'], total = names.length + pics.length, tl = new THREE.TextureLoader(); let n = 0
+    const names = [...PEOPLE, 'goat', 'dog', 'auto', 'bus', 'motorbike', 'jupiter'], pics = [...PEOPLE, 'goat', 'goat2', 'dog', 'auto', 'bus', 'jupiter', 'leaf-ash', 'leaf-aspen', 'leaf-pine', 'bark'], total = names.length + pics.length, tl = new THREE.TextureLoader(); let n = 0
     const get = async (u: string) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer() }
     await Promise.all([
       ...names.map(async (k) => { this.m[k] = unpack(await get(`${base}models/${k}.bin`)); tick(++n / total) }),

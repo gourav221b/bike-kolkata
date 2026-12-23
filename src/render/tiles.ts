@@ -24,6 +24,7 @@ export class Tiles {
   group = new THREE.Group(); parked: Parked[] = []; private map = new Map<string, Tile>(); private frame = 0
   plates: [string, string][] = []
   lampPosts: { x: number; z: number }[] = []
+  fixed: Prop[] = []
   signals: { x: number; z: number; ry: number; n: number; e: number }[] = []
   constructor(private city: City, private ground: THREE.Material, private wall: THREE.Material, private solid: THREE.Material, private pool: THREE.Material, private bulb: THREE.Material) {
     const T = city.tile
@@ -32,7 +33,7 @@ export class Tiles {
     for (const b of city.buildings) tile(b.x, b.z).blds.push(b)
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
     this.plates = [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
-    this.furnish((p) => { if (city.blocked(p.x, p.z)) return; if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
+    this.furnish((p) => { if (city.blocked(p.x, p.z)) return; if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); this.fixed.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
   }
 
   /** Builds the always-present ground and walls, a few tiles per call. */

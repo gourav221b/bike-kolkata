@@ -1,0 +1,48 @@
+"""Speaks, shouts and packs the street's Bengali voices into one file.
+  python3 lines.py <folder of vits-mimic3-bn-multi_low> <output folder>
+Voice: Mimic 3 Bengali, trained on Google's Bengali speech (CC BY-SA 4.0) and CMU Indic.
+"""
+import json, subprocess, sys, tempfile, os
+import numpy as np, sherpa_onnx as so, soundfile as sf
+d, out = sys.argv[1], sys.argv[2]
+tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=so.OfflineTtsVitsModelConfig(model=d+'/bn-multi_low.onnx', tokens=d+'/tokens.txt', data_dir=d+'/espeak-ng-data', noise_scale=.75), num_threads=2)))
+MEN, WOMEN = [2, 6, 8, 14, 12], [13, 0]
+LINES = {  # who, lines
+  'curse': ('mf', ['কুত্তার বাচ্চা', 'শুয়োরের বাচ্চা']),
+  'angry': ('mf', ['অন্ধ নাকি রে', 'দেখে চালাতে পারিস না']),
+  'hurt':  ('mf', ['বাবা গো, মরে গেলাম', 'ও মা গো']),
+  'warn':  ('mf', ['আরে আরে, সাবধানে']),
+}
+SR = tts.sample_rate
+def trim(x):
+    k = np.where(np.abs(x) > .03 * np.abs(x).max())[0]; return x[max(0, k[0]-1500):k[-1]+900]
+def say(text, sid, speed=1.0):
+    return trim(np.array(tts.generate(text, sid=sid, speed=speed).samples, dtype=np.float64))
+def shout(x, pitch):
+    """Raise the voice, squash it and push the band where shouting lives."""
+    with tempfile.TemporaryDirectory() as t:
+        sf.write(t+'/a.wav', x/np.abs(x).max()*.7, SR)
+        subprocess.run(['ffmpeg','-loglevel','error','-y','-i',t+'/a.wav','-af',f'rubberband=pitch={pitch}:formant=preserved,highpass=f=170,equalizer=f=2400:t=q:w=0.9:g=8,equalizer=f=1100:t=q:w=1:g=4,acompressor=threshold=0.06:ratio=9:attack=2:release=60:makeup=6,asoftclip=type=tanh,alimiter=limit=0.9','-ar',str(SR),t+'/b.wav'],check=True)
+        return trim(sf.read(t+'/b.wav')[0])
+def bend(x, curve):
+    """Play faster and slower along the clip, which slides the pitch."""
+    r = np.interp(np.linspace(0,1,len(x)), np.linspace(0,1,len(curve)), curve); at = np.cumsum(r); at = at[at < len(x)-1]; return np.interp(at, np.arange(len(x)), x)
+def scream(sid, k):
+    v = say('আ', sid, .5); n = len(v); core = v[int(n*.3):int(n*.62)]; fade = int(len(core)*.25)
+    y = core.copy()
+    while len(y) < SR*1.9:  # loop the vowel with cross-fades
+        r = np.linspace(0,1,fade); y = np.concatenate([y[:-fade], y[-fade:]*(1-r)+core[:fade]*r, core[fade:]])
+    t = np.arange(len(y))/SR; y = bend(y*(1+.18*np.sin(2*np.pi*27*t)), np.array([1.25,1.75,1.8,1.7,1.6,1.35,1.05])*k)
+    e = np.minimum(1, np.arange(len(y))/(SR*.03))*np.minimum(1, (len(y)-np.arange(len(y)))/(SR*.3)); return shout(y*e, 1.0)
+clips = []
+for i, s in enumerate([2, 8, 14]): clips.append(('scream','m','আআআ!', scream(s, 1.0+.12*i)))
+for i, s in enumerate([13, 0]): clips.append(('scream','f','আআআ!', scream(s, 1.0+.08*i)))
+for kind, (_, ls) in LINES.items():
+    for text in ls:
+        for g, who, p in (('m', MEN[:3] if kind == 'curse' else MEN[3:] if kind != 'warn' else MEN[:1], 1.22), ('f', WOMEN if kind == 'curse' else WOMEN[:1], 1.1)):
+            for s in who: clips.append((kind, g, text+'!', shout(say(text, s, .92), p)))
+os.makedirs(out, exist_ok=True); gap = np.zeros(int(SR*.25)); buf, at, meta = [gap], len(gap), []
+for kind, g, text, x in clips:
+    x = x/np.sqrt(np.mean(x**2))*.2; x = np.clip(x,-.97,.97); meta.append([kind, g, text, round(at/SR,3), round(len(x)/SR,3)]); buf += [x, gap]; at += len(x)+len(gap)
+sf.write('/tmp/voices.wav', np.concatenate(buf), SR); subprocess.run(['ffmpeg','-loglevel','error','-y','-i','/tmp/voices.wav','-c:a','libmp3lame','-b:a','56k',out+'/voices.mp3'],check=True)
+json.dump(meta, open(out+'/voices.json','w'), ensure_ascii=False, separators=(',',':')); print(len(meta),'clips',round(at/SR,1),'s',os.path.getsize(out+'/voices.mp3')//1024,'KB')

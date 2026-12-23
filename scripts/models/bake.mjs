@@ -9,6 +9,7 @@ globalThis.self = globalThis
 globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, set src(_) {} }) }
 const THREE = await import('three'), { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js')
 await MS.ready; const warn = console.warn; console.warn = (...a) => { if (!String(a[0]).includes('No target node')) warn(...a) }
+const only = process.env.ONLY // bake just this vehicle, without the Rocketbox folder
 const [rb, gltf] = process.argv.slice(2), out = 'public/models/'
 mkdirSync(out, { recursive: true })
 const fbx = (p) => { const b = readFileSync(p); return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '') }
@@ -39,13 +40,13 @@ const fract = (v) => (v > 1.0001 || v < -0.0001 ? v - Math.floor(v) : v)
 const RECT = { body: [0, 0, 2 / 3, 1], head: [2 / 3, 0, 1 / 3, 0.5], opacity: [2 / 3, 0.5, 1 / 3, 0.5] }
 
 const A = rb + '/Assets/Animations/', clips = {}
-for (const g of ['m', 'f']) clips[g] = [
+for (const g of only ? [] : ['m', 'f']) clips[g] = [
   { file: `all_animations_max_motextr_xy/${g}_walk_neutral.max.fbx`, n: 24 }, { file: `all_animations_max_motextr_static/${g}_idle_breathe_01.max.fbx`, n: 16 }, { file: `all_animations_max_motextr_static/${g}_idle_waiting_01.max.fbx`, n: 32 },
   { file: 'all_animations_max_motextr_static/m_sit_chair_idle_neutral_01.max.fbx', n: 2 },
 ].map((c) => ({ ...c, clip: fbx(A + c.file).animations[0] }))
 
 export const PEOPLE = ['Male_Adult_02', 'Male_Adult_03', 'Male_Adult_08', 'Male_Adult_10', 'Male_Adult_13', 'Male_Adult_14', 'Male_Adult_15', 'Male_Adult_20', 'Female_Adult_03', 'Female_Adult_05', 'Female_Adult_06', 'Female_Adult_09', 'Female_Adult_10', 'Female_Adult_14']
-for (const who of PEOPLE) {
+for (const who of only ? [] : PEOPLE) {
   const root = fbx(`${rb}/Assets/Avatars/Adults/${who}/Export/${who}.fbx`); let sk; root.traverse((o) => { if (o.isSkinnedMesh) sk = o })
   root.updateMatrixWorld(true); const g = sk.geometry, mats = [].concat(sk.material), at = g.attributes, matOf = new Uint8Array(at.position.count); for (const r of g.groups) matOf.fill(r.materialIndex, r.start, r.start + r.count)
   const rest = new THREE.Matrix4().makeScale(0.01, 0.01, 0.01).multiply(sk.matrixWorld), p = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(sk.matrixWorld)
@@ -70,7 +71,7 @@ for (const who of PEOPLE) {
 }
 function half(f) { return Uint16Array.from(f, (x) => THREE.DataUtils.toHalfFloat(x)) }
 
-for (const [who, t] of [['Goat_Brown_01', [1, 0.3]], ['Dog_GermanShepard_01', [1, 0.3]]]) {
+for (const [who, t] of only ? [] : [['Goat_Brown_01', [1, 0.3]], ['Dog_GermanShepard_01', [1, 0.3]]]) {
   const root = fbx(`${rb}/Assets/Animals/${who}/Export/${who}.fbx`); let sk; root.traverse((o) => { if (o.isSkinnedMesh) sk = o }); root.updateMatrixWorld(true); const at = sk.geometry.attributes, p = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(sk.matrixWorld)
   const m = mesh({ n: at.position.count, pos: (i) => p.fromBufferAttribute(at.position, i).applyMatrix4(sk.matrixWorld).multiplyScalar(0.01).toArray(), nor: (i) => p.fromBufferAttribute(at.normal, i).applyMatrix3(nm).normalize().toArray(), uv: (i) => [fract(at.uv.getX(i)), 1 - fract(at.uv.getY(i))] }, t)
   save(who.split('_')[0].toLowerCase(), { verts: m.order.length, lods: m.ranges }, m.arrays)
@@ -78,7 +79,7 @@ for (const [who, t] of [['Goat_Brown_01', [1, 0.3]], ['Dog_GermanShepard_01', [1
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
 // len: real length in metres. turn: spins the model to face +z.
-for (const { dir, name, len, turn, t, err } of [{ dir: 'auto_rickshaw', name: 'auto', len: 2.75, turn: -Math.PI / 2, t: [42000, 9000], err: 0.05 }, { dir: 'bus', name: 'bus', len: 11.2, turn: 0, t: [1, 0.4], err: 0.02 }, { dir: 'two_wheeler', name: 'motorbike', len: 2.15, turn: -Math.PI / 2, t: [27000, 6000], err: 0.04 }]) {
+for (const { dir, name, len, turn, t, err } of [{ dir: 'auto_rickshaw', name: 'auto', len: 2.75, turn: -Math.PI / 2, t: [42000, 9000], err: 0.05 }, { dir: 'bus', name: 'bus', len: 11.2, turn: 0, t: [1, 0.4], err: 0.02 }, { dir: 'two_wheeler', name: 'motorbike', len: 2.15, turn: -Math.PI / 2, t: [27000, 6000], err: 0.04 }, { dir: 'jupiter', name: 'jupiter', len: 1.834, turn: 0, t: [96000, 9000], err: 0.01 }].filter((v) => !only || v.name === only)) {
   const doc = await io.read(`${gltf}/${dir}/scene.gltf`), V = [], N = [], T = [], C = [], p = new THREE.Vector3(), M = new THREE.Matrix4(), nm = new THREE.Matrix3(), spin = new THREE.Matrix4().makeRotationY(turn)
   for (const node of doc.getRoot().listNodes()) for (const q of node.getMesh()?.listPrimitives() ?? []) {
     if (q.getMaterial()?.getName().includes('Mask')) continue

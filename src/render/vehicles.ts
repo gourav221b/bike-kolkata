@@ -112,6 +112,8 @@ function scooter() {
 export type VType = 'taxi' | 'car' | 'bus' | 'auto' | 'tram' | 'rickshaw' | 'scooter' | 'motorbike'
 export const VLEN: Record<VType, number> = { taxi: 4.4, car: 4.4, bus: 11.2, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8, motorbike: 2.1 }
 export interface Look { lods: THREE.BufferGeometry[]; mat: THREE.Material; depth?: THREE.Material; lamps?: THREE.BufferGeometry }
+/** The scooter you ride. */
+export function jupiter(models: Models): Look { const { m, depth } = packedMaterial(models.tex.jupiter, { roughness: 0.55, metalness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide }), q = new Mesher(); q.glow = 6; q.color('#fff2cf').ball(0.07, 0.05, 0.03, 0, 0.98, 0.62, 8, 5); q.color('#c01a10').ball(0.09, 0.04, 0.03, 0, 0.62, -0.9, 8, 5); return { lods: models.m.jupiter.lods, mat: m, depth, lamps: q.build() } }
 export function vehicleModels(models: Models) {
   const make = { taxi: () => sedan(true), car: () => sedan(false), tram, rickshaw, scooter }
   const out = Object.fromEntries(Object.entries(make).map(([k, f]) => { const o = f(); return [k, { lods: [o.geo], mat: solidMaterial(o.tex, { roughness: 0.34, metalness: 0.08, envMapIntensity: 1.1, side: k === 'rickshaw' ? THREE.DoubleSide : THREE.FrontSide }) }] })) as unknown as Record<VType, Look>
@@ -130,7 +132,7 @@ export class Fleet {
     if (look.lamps) { this.lamps = new THREE.InstancedMesh(look.lamps, lampMat, max); this.lamps.frustumCulled = false; this.lamps.count = 0; this.group.add(this.lamps) }
   }
   begin(x: number, z: number) { this.eye = { x, z }; this.k = 0; for (const s of this.sets) s.n = 0 }
-  add(x: number, y: number, z: number, ry: number, tint = '#ffffff') { const s = this.sets[Math.min(this.sets.length - 1, Math.hypot(x - this.eye.x, z - this.eye.z) > 34 ? 1 : 0)]; if (s.n >= s.mesh.instanceMatrix.count) return; this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n++, this.c.set(tint)); if (this.lamps && this.k < this.lamps.instanceMatrix.count) this.lamps.setMatrixAt(this.k++, this.o.matrix) }
+  add(x: number, y: number, z: number, ry: number, tint = '#ffffff', roll = 0, pitch = 0) { const s = this.sets[Math.min(this.sets.length - 1, Math.hypot(x - this.eye.x, z - this.eye.z) > 34 ? 1 : 0)]; if (s.n >= s.mesh.instanceMatrix.count) return; this.o.position.set(x, y, z); this.o.rotation.set(pitch, ry, roll, 'YXZ'); this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n++, this.c.set(tint)); if (this.lamps && this.k < this.lamps.instanceMatrix.count) this.lamps.setMatrixAt(this.k++, this.o.matrix) }
   end() { for (const s of this.sets) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } if (this.lamps) { this.lamps.count = this.k; this.lamps.visible = this.k > 0 && U.night.value > 0.05; this.lamps.instanceMatrix.needsUpdate = true } }
 }
 export const PAINTS = ['#ffffff', '#c9ccce', '#8b1a1a', '#26364f', '#d9d2c0', '#3c4042', '#6d7f8c', '#f4f4f0']

@@ -1,7 +1,11 @@
 import { type City, type Edge, hash } from '../core/city'
 import { VLEN, type VType } from '../render/vehicles'
+import type { Bike } from '../core/bike'
+import { isKid } from '../render/people'
 
-interface Car { t: VType; e: Edge; dir: number; s: number; off: number; lane: number; v: number; top: number; x: number; z: number; h: number; seed: number; turn: null | { p: number[]; u: number; len: number; next: Edge; dir: number; lane: number }; wait: number; horn: number }
+interface Car { t: VType; e: Edge; dir: number; s: number; off: number; lane: number; v: number; top: number; x: number; z: number; h: number; seed: number; turn: null | { p: number[]; u: number; len: number; next: Edge; dir: number; lane: number }; wait: number; horn: number
+  /** After a knock: how far it was shoved off its line, how fast it is still sliding, and how long it stays put. */
+  ox: number; oz: number; oh: number; wx: number; wz: number; spun: number; hold: number; fall: number; over: number; tilt: number }
 export interface Honk { x: number; z: number; big: boolean }
 
 /** Which way a signal lets through: two groups of approaches take turns. */
@@ -27,7 +31,7 @@ export class Traffic {
       const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e || e.len < 30 || this.R() > e.w / 18) continue; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
       if (d < near || d > 330 || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
       const r = this.R(), t: VType = e.w > 10 && r < 0.13 ? 'bus' : r < 0.5 ? 'taxi' : r < 0.7 ? 'car' : r < 0.85 ? 'auto' : e.w < 12 && r < 0.88 ? 'rickshaw' : r < 0.92 ? 'scooter' : 'motorbike'
-      this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'bus' ? 7.5 : t === 'auto' ? 7 : t === 'motorbike' ? 9.5 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, z: p.z, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0 }); return
+      this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'bus' ? 7.5 : t === 'auto' ? 7 : t === 'motorbike' ? 9.5 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, z: p.z, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0, ox: 0, oz: 0, oh: 0, wx: 0, wz: 0, spun: 0, hold: 0, fall: 0, over: 1, tilt: 0 }); return
     }
   }
   step(dt: number, time: number, me: { x: number; z: number; vx: number; vz: number }) {
@@ -35,11 +39,11 @@ export class Traffic {
     for (const o of this.cars) {
       const L = VLEN[o.t] / 2, fx = Math.sin(o.h), fz = Math.cos(o.h); let want = o.top, node = o.dir > 0 ? o.e.b : o.e.a; const stopAt = Math.max(o.e.len * 0.5, o.e.len - Math.max(c.nodeR[node] + 3, 4))
       if (!o.turn) { const sg = signal(c, node, o.e, time), gap = stopAt - o.s - L; if (sg === 'stop' || (sg === 'slow' && gap > 7)) { if (gap > -1.5 && gap < 26) want = Math.min(want, Math.max(0, gap - 0.4) * 0.65) } else if (gap < 12 && c.links[node].length > 2 && o.e.w < 9) want = Math.min(want, 5.2) } else want = Math.min(want, 4.8)
-      let blockedByMe = false
+      let blockedByMe = false; this.shoved(o, dt); if (o.hold) want = 0
       const look = (x: number, z: number, half: number, vx: number, vz: number, mine: boolean) => { const rx = x - o.x, rz = z - o.z, f = rx * fx + rz * fz, l = Math.abs(rx * fz - rz * fx); if (f < 0 || f > 22) return; if (l > (mine ? 1.45 : 1.65)) return; const along = vx * fx + vz * fz; if (!mine && along < -0.5) return; const gap = f - L - half - 1.3; if (gap < 14) { const w = Math.max(0, along + gap * 0.75); if (w < want) { want = w; blockedByMe = mine } } }
       for (const p of this.cars) if (p !== o) look(p.x, p.z, VLEN[p.t] / 2, Math.sin(p.h) * p.v, Math.cos(p.h) * p.v, false); look(me.x, me.z, 0.9, me.vx, me.vz, true)
       if (o.v < 0.3 && want < 0.3) o.wait += dt; else o.wait = Math.max(0, o.wait - dt * 2); if (o.wait > 15 && !blockedByMe && o.turn) want = 2.5
-      o.horn -= dt; if (o.horn < 0 && o.t !== 'rickshaw' && ((blockedByMe && want < o.top * 0.5) || o.wait > 4) && this.R() < dt * 0.9) { this.honks.push({ x: o.x, z: o.z, big: o.t === 'bus' }); o.horn = 2.5 }
+      o.horn -= dt; if (o.horn < 0 && o.t !== 'rickshaw' && ((blockedByMe && want < o.top * 0.5) || o.wait > 4 || o.hold > 0.8) && this.R() < dt * (o.hold ? 3 : 0.9)) { this.honks.push({ x: o.x, z: o.z, big: o.t === 'bus' }); o.horn = 2.5 }
       o.v += Math.max(-7 * dt, Math.min(2.2 * dt, want - o.v)); o.v = Math.max(0, o.v)
       if (o.turn) {
         const T = o.turn; T.u += (o.v * dt) / T.len; const u = Math.min(1, T.u), a = (1 - u) ** 3, b = 3 * u * (1 - u) ** 2, d = 3 * u * u * (1 - u), g = u ** 3, q = T.p; const nx = q[0] * a + q[2] * b + q[4] * d + q[6] * g, nz = q[1] * a + q[3] * b + q[5] * d + q[7] * g; if (Math.hypot(nx - o.x, nz - o.z) > 0.005) o.h = Math.atan2(nx - o.x, nz - o.z); o.x = nx; o.z = nz
@@ -55,26 +59,86 @@ export class Traffic {
     for (const t of this.trams) { const end = t.cum[t.cum.length - 1]; let want = 4.6; if ((t.dir > 0 ? end - t.s : t.s) < 16) want = 0; const dx = me.x - t.x, dz = me.z - t.z, f = (dx * Math.sin(t.h) + dz * Math.cos(t.h)), l = Math.abs(dx * Math.cos(t.h) - dz * Math.sin(t.h)); if (f > 0 && f < 19 && l < 2.2) want = 0; t.v += Math.max(-2.4 * dt, Math.min(0.7 * dt, want - t.v)); t.s += t.v * t.dir * dt; if (t.v < 0.05 && (t.dir > 0 ? end - t.s : t.s) < 18) { t.hold += dt; if (t.hold > 7) { t.dir *= -1; t.hold = 0; t.s += t.dir * 6 } }
       let i = 1; while (i < t.cum.length - 1 && t.cum[i] < t.s) i++; const a = i * 2, u = (t.s - t.cum[i - 1]) / (t.cum[i] - t.cum[i - 1] || 1), L = t.line; t.x = L[a - 2] + (L[a] - L[a - 2]) * u; t.z = L[a - 1] + (L[a + 1] - L[a - 1]) * u; const h = Math.atan2((L[a] - L[a - 2]) * t.dir, (L[a + 1] - L[a - 1]) * t.dir), d = Math.atan2(Math.sin(h - t.h), Math.cos(h - t.h)); t.h += d * Math.min(1, dt * (Math.abs(d) > 2 ? 99 : 1.4)) }
   }
-  /** Bumps the rider off any vehicle. Returns the closing speed. */
-  hit(p: { x: number; z: number }) {
-    let hard = 0; const test = (x: number, z: number, h: number, L: number, W: number, v: number) => { const rx = p.x - x, rz = p.z - z, s = Math.sin(h), k = Math.cos(h), f = rx * s + rz * k, l = rx * k - rz * s; if (Math.abs(f) > L || Math.abs(l) > W) return; if (L - Math.abs(f) < W - Math.abs(l)) { const m = Math.sign(f) * (L - Math.abs(f)); p.x += s * m; p.z += k * m } else { const m = Math.sign(l) * (W - Math.abs(l)); p.x += k * m; p.z -= s * m } hard = Math.max(hard, 1 + v) }
-    for (const o of this.cars) if (Math.abs(o.x - p.x) < 8 && Math.abs(o.z - p.z) < 8) test(o.x, o.z, o.h, VLEN[o.t] / 2 + 0.45, (o.t === 'bus' ? 1.3 : o.t === 'scooter' || o.t === 'motorbike' ? 0.4 : 0.82) + 0.35, o.v); for (const t of this.trams) test(t.x, t.z, t.h, 9.3, 1.5, t.v); return hard
+  /** Collides the rider with every vehicle in reach. Both sides feel it. */
+  hit(b: Bike): Smash | null {
+    let out: Smash | null = null
+    const test = (x: number, z: number, h: number, L: number, W: number, m: number, vx: number, vz: number, o: Car | null) => {
+      const s = Math.sin(h), k = Math.cos(h)
+      for (const p of b.body()) {
+        const rx = p.x - x, rz = p.z - z, f = rx * s + rz * k, l = rx * k - rz * s, of = L + p.r - Math.abs(f), ol = W + p.r - Math.abs(l); if (of <= 0 || ol <= 0) continue
+        const end = of < ol, g = Math.sign(end ? f : l) || 1, nx = end ? s * g : k * g, nz = end ? k * g : -s * g, over = Math.min(of, ol); b.x += nx * over; b.z += nz * over
+        const j = b.knock(p.a, nx, nz, m, vx, vz), dv = j / b.kind.mass; if (!out || dv > out.dv) out = { dv, t: o?.t ?? 'tram', x, z, seed: o?.seed ?? 0 }
+        if (o && j > 0) { // shove it back: along its length it loses speed, across it the tyres scrub
+          const d = j / m; o.v = Math.max(0, o.v - (nx * s + nz * k) * d); const side = -(nx * k - nz * s) * d; o.wx += k * side; o.wz -= s * side; o.spun += Math.max(-1.6, Math.min(1.6, (side * f) / (L * L) * 1.6))
+          if (dv > 0.7 || d > 0.7) { o.hold = Math.max(o.hold, 1.6 + Math.min(2.5, dv)); o.horn = Math.min(o.horn, 0.4) }
+          if ((o.t === 'scooter' || o.t === 'motorbike') && d > 1.6 && !o.fall) { o.fall = 4.2; o.over = Math.sign(side) || 1; o.hold = 4.6 }
+        } return
+      }
+    }
+    for (const o of this.cars) if (Math.abs(o.x + o.ox - b.x) < 8.5 && Math.abs(o.z + o.oz - b.z) < 8.5) test(o.x + o.ox, o.z + o.oz, o.h + o.oh, VLEN[o.t] / 2, o.t === 'bus' ? 1.25 : o.t === 'scooter' || o.t === 'motorbike' ? 0.34 : o.t === 'rickshaw' ? 0.6 : 0.78, MASS[o.t], Math.sin(o.h) * o.v + o.wx, Math.cos(o.h) * o.v + o.wz, o)
+    for (const t of this.trams) if (Math.abs(t.x - b.x) < 12 && Math.abs(t.z - b.z) < 12) test(t.x, t.z, t.h, 8.9, 1.2, MASS.tram, Math.sin(t.h) * t.v, Math.cos(t.h) * t.v, null)
+    return out
+  }
+  /** Knocked vehicles slide, settle, and then ease back into their lane. */
+  private shoved(o: Car, dt: number) {
+    o.hold = Math.max(0, o.hold - dt); o.ox += o.wx * dt; o.oz += o.wz * dt; o.oh += o.spun * dt; const k = Math.exp(-dt * 4.5); o.wx *= k; o.wz *= k; o.spun *= Math.exp(-dt * 6)
+    if (o.fall) { o.fall = Math.max(0, o.fall - dt); const t = 4.2 - o.fall; o.tilt = o.over * 1.32 * Math.min(1, (t / 0.4) ** 2) * Math.min(1, o.fall / 0.8) } else o.tilt = 0
+    if (!o.hold) { const e = Math.exp(-dt * 0.9); o.ox *= e; o.oz *= e; o.oh *= Math.exp(-dt * 1.5) }
   }
 }
+export interface Smash { dv: number; t: VType; x: number; z: number; seed: number }
+/** Kilograms, with whoever is aboard. */
+const MASS: Record<VType, number> = { taxi: 1350, car: 1200, bus: 11000, auto: 460, tram: 18000, rickshaw: 210, scooter: 180, motorbike: 215 }
 
-interface Ped { e: Edge; side: number; s: number; dir: number; o: number; v: number; ph: number; x: number; z: number; h: number; seed: number; idle: boolean; amp: number; to: null | [number, number]; dodge: number }
+interface Ped { e: Edge; side: number; s: number; dir: number; o: number; v: number; ph: number; x: number; z: number; h: number; seed: number; idle: boolean; amp: number; to: null | [number, number]; dodge: number; kid: boolean
+  /** Knocked over: seconds since, height, velocity, which way they fell and how far over they are. */
+  fell: number; y: number; vx: number; vy: number; vz: number; tx: number; tz: number; tilt: number; cross: number; sore: number }
+/** Someone reacting out loud. */
+export interface Cry { kind: 'hit' | 'curse' | 'hurt' | 'warn'; x: number; z: number; seed: number; dv: number }
+const PERSON = 62, GETUP = 3.4
 export class Walkers {
-  list: Ped[] = []; private near: Edge[] = []; private scan = 0; private q = 9; private R = () => hash(this.q++ * 3.77)
+  list: Ped[] = []; cries: Cry[] = []; private near: Edge[] = []; private scan = 0; private q = 9; private R = () => hash(this.q++ * 3.77)
   constructor(private c: City, private max: number) {}
   private place(p: Ped) { const a = this.c.at(p.e, p.s), off = p.e.w / 2 + p.o; return [a.x - a.dz * off * p.side, a.z + a.dx * off * p.side, Math.atan2(a.dx * p.dir, a.dz * p.dir)] as const }
-  step(dt: number, time: number, me: { x: number; z: number }, belled: boolean) {
-    const c = this.c; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 125); if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 105) }
-    for (let k = 0; k < 10 && this.list.length < this.max; k++) { const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e) break; const s = 4 + this.R() * (e.len - 8), at = c.at(e, s), d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 118 || (time > 2 && d < 55) || e.walk < 0.9 || (e.walk < 3 && this.R() < 0.35)) continue; const p: Ped = { e, s, side: this.R() < 0.5 ? 1 : -1, dir: this.R() < 0.5 ? 1 : -1, o: 0.4 + this.R() * (e.walk - 0.7), v: 0.9 + this.R() * 0.6, ph: this.R() * 6, x: 0, z: 0, h: 0, seed: this.R(), idle: this.R() < 0.24, amp: 1, to: null, dodge: 0 };[p.x, p.z, p.h] = this.place(p); if (p.idle) p.h += this.R() * 5; this.list.push(p) }
+  step(dt: number, time: number, me: { x: number; z: number }, belled: boolean, bike?: Bike) {
+    const c = this.c; this.cries.length = 0; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 125); if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 105) }
+    for (let k = 0; k < 10 && this.list.length < this.max; k++) { const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e) break; const s = 4 + this.R() * (e.len - 8), at = c.at(e, s), d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 118 || (time > 2 && d < 55) || e.walk < 0.9 || (e.walk < 3 && this.R() < 0.35)) continue; const p: Ped = { e, s, side: this.R() < 0.5 ? 1 : -1, dir: this.R() < 0.5 ? 1 : -1, o: 0.4 + this.R() * (e.walk - 0.7), v: 0.9 + this.R() * 0.6, ph: this.R() * 6, x: 0, z: 0, h: 0, seed: this.R(), idle: this.R() < 0.24, amp: 1, to: null, dodge: 0, kid: false, fell: 0, y: 0, vx: 0, vy: 0, vz: 0, tx: 1, tz: 0, tilt: 0, cross: 0, sore: 0 }; p.kid = isKid(p.seed);[p.x, p.z, p.h] = this.place(p); if (p.idle) p.h += this.R() * 5; this.list.push(p) }
+    const fast = bike && !bike.down ? Math.abs(bike.speed) : 0
     for (const p of this.list) {
+      if (p.fell) { this.sprawl(p, dt); continue } p.sore = Math.max(0, p.sore - dt)
+      if (p.cross) { p.cross = Math.max(0, p.cross - dt); p.amp *= 0.8; const h = Math.atan2(me.x - p.x, me.z - p.z); p.h += Math.atan2(Math.sin(h - p.h), Math.cos(h - p.h)) * Math.min(1, dt * 7); if (!p.cross && !p.idle) p.to = [this.place(p)[0], this.place(p)[1]]; continue }
+      if (bike && this.meet(p, bike, fast, belled)) continue
       p.amp += ((p.idle ? 0 : 1) - p.amp) * Math.min(1, dt * 6); const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < (belled ? 9 : 2.6)) p.dodge = Math.min(1.1, p.dodge + dt * 2.6); else p.dodge = Math.max(0, p.dodge - dt * 0.8)
       if (!p.idle) { p.ph += dt * p.v * 4.7; if (p.to) { const dx = p.to[0] - p.x, dz = p.to[1] - p.z, l = Math.hypot(dx, dz); if (l < 0.3) p.to = null; else { p.x += (dx / l) * Math.min(l, p.v * 1.15 * dt); p.z += (dz / l) * Math.min(l, p.v * 1.15 * dt); p.h = Math.atan2(dx, dz) } } else {
         p.s += p.v * p.dir * dt; if (p.s < 2 || p.s > p.e.len - 2) { const n = p.dir > 0 ? p.e.b : p.e.a, ls = c.links[n].filter((i) => c.edges[i].len > 12 && c.edges[i].walk > 0.9), ne = c.edges[ls[Math.floor(this.R() * ls.length)] ?? p.e.id]; p.e = ne; p.dir = ne.a === n ? 1 : -1; p.s = p.dir > 0 ? Math.min(ne.len / 2, c.nodeR[n] + 3) : Math.max(ne.len / 2, ne.len - c.nodeR[n] - 3); p.o = 0.4 + this.R() * (ne.walk - 0.7); const best = [1, -1].map((side) => ({ side, q: this.place({ ...p, side }) })).sort((a, b) => Math.hypot(a.q[0] - p.x, a.q[1] - p.z) - Math.hypot(b.q[0] - p.x, b.q[1] - p.z))[this.R() < 0.75 ? 0 : 1]; p.side = best.side; p.to = [best.q[0], best.q[1]] } else [p.x, p.z, p.h] = this.place(p) } }
-      if (d < 1.0) { const k = (1.0 - d) / (d || 1); p.x += (p.x - me.x) * k; p.z += (p.z - me.z) * k; if (!p.to && !p.idle) p.to = [p.x, p.z] }
+      if (d < 1.0 && (fast < HURTS || p.kid)) { const k = (1.0 - d) / (d || 1); p.x += (p.x - me.x) * k; p.z += (p.z - me.z) * k; if (!p.to && !p.idle) p.to = [p.x, p.z] }
     }
   }
+  /** Someone in the way of a bike. Returns true if they were hit. */
+  private meet(p: Ped, b: Bike, fast: number, belled: boolean) {
+    const rx = p.x - b.x, rz = p.z - b.z; if (Math.abs(rx) > 9 || Math.abs(rz) > 9) return false
+    const s = Math.sin(b.heading), c = Math.cos(b.heading), ahead = rx * s - rz * c, across = rx * c + rz * s
+    // Anyone who hears the bell steps aside. Children always do, bell or no bell.
+    if (fast > 1.5 && ahead > -0.5 && ahead < (p.kid ? 3 : 1.6) + fast * 0.75 && Math.abs(across) < (p.kid ? 1.7 : 1.1) && (p.kid || belled)) { const k = (Math.sign(across) || 1) * (p.kid ? 5.5 : 3.6) / 60; p.x += c * k; p.z += s * k; if (!p.idle) p.to = this.back(p); if (belled && !p.kid && !p.sore && ahead < 3) { p.sore = 6; if (this.R() < 0.3) this.cries.push({ kind: 'warn', x: p.x, z: p.z, seed: p.seed, dv: 0 }) } }
+    if (fast < HURTS || p.kid) return false
+    for (const q of b.body()) {
+      const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > q.r + 0.26) continue
+      const nx = dx / (d || 1), nz = dz / (d || 1), bx = b.vx, bz = b.vz, j = b.knock(q.a, nx, nz, PERSON, 0, 0, 0.1); if (j < 40) return false
+      const v = j / PERSON; p.vx = -nx * v * 0.8 + bx * 0.25; p.vz = -nz * v * 0.8 + bz * 0.25; p.vy = 0.8 + v * 0.32; p.y = 0.01; p.fell = 1e-3; p.tilt = 0
+      const l = Math.hypot(p.vx, p.vz) || 1; p.tx = p.vz / l; p.tz = -p.vx / l; this.cries.push({ kind: 'hit', x: p.x, z: p.z, seed: p.seed, dv: j / b.kind.mass }); return true
+    }
+    if (fast > 5 && !p.sore && ahead < 0.3 && ahead > -0.6 && Math.abs(across) < 1.25) { p.sore = 9; if (this.R() < 0.4) this.cries.push({ kind: 'warn', x: p.x, z: p.z, seed: p.seed, dv: 0 }) }
+    return false
+  }
+  private back(p: Ped): [number, number] { const q = this.place(p); return [q[0], q[1]] }
+  /** Thrown, sprawling, then back on their feet and furious. */
+  private sprawl(p: Ped, dt: number) {
+    const was = p.fell; p.fell += dt; p.vy -= 9.8 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; if (p.vy < -1.2) p.vy *= -0.22; else p.vy = 0; const l = Math.hypot(p.vx, p.vz), k = l ? Math.max(0, l - 6.5 * dt) / l : 0; p.vx *= k; p.vz *= k }
+    p.x += p.vx * dt; p.z += p.vz * dt; this.c.push(p, 0.3)
+    if (was < 1.05 && p.fell >= 1.05) this.cries.push({ kind: 'curse', x: p.x, z: p.z, seed: p.seed, dv: 0 })
+    const up = (p.fell - GETUP + 0.9) / 0.9; p.tilt = up > 0 ? 1.5 * (1 - up * up * (3 - 2 * up)) : Math.min(1.5, p.tilt + dt * (2 + p.tilt * 7))
+    if (p.fell > GETUP) { p.fell = 0; p.tilt = 0; p.cross = 2.6; p.sore = 5; this.cries.push({ kind: this.R() < 0.6 ? 'curse' : 'hurt', x: p.x, z: p.z, seed: p.seed, dv: 0 }) }
+  }
 }
+/** Below this speed, in m/s, people just step round you. */
+const HURTS = 2.6

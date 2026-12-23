@@ -20,6 +20,10 @@ h1 span { display: block } h1 .en { font-size: .36em; line-height: 1.1; color: v
 #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .6s; user-select: none; -webkit-user-select: none } #hud.live { opacity: 1; visibility: visible } #hud button, #stick { pointer-events: auto }
 nav { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1.25rem; display: flex; gap: 2px } nav button { background: var(--enamel); color: var(--plate); padding: .5rem .9rem .4rem; font-weight: 600 } nav button:hover { background: var(--enamel-lit) }
 
+/* What people shout at you, for when the sound is off. */
+#shout { position: absolute; left: 50%; top: 22%; max-width: min(34rem, calc(100vw - 2.5rem)); padding: .5rem 1.3rem .3rem; background: var(--plate); color: var(--letterbox); border: 3px solid var(--letterbox); font: 400 clamp(1.5rem, 4vw, 2.3rem)/1.25 var(--hand); text-align: center; transform: translate(-50%, 0) rotate(-2deg) scale(.7); opacity: 0; visibility: hidden; transition: transform .12s ease-out, opacity .12s, visibility 0s .12s } #shout.up { transform: translate(-50%, 0) rotate(-2deg); opacity: 1; visibility: visible; transition: transform .12s ease-out, opacity .06s }
+@media (prefers-reduced-motion: reduce) { #shout, #shout.up { transform: translate(-50%, 0) } }
+
 /* Municipal nameplate, with the map hung above it. */
 #where { position: absolute; left: var(--edge); bottom: max(1.25rem, env(safe-area-inset-bottom)); width: 13.5rem; background: var(--enamel); padding: 5px; box-shadow: 0 3px 10px #0005 } #mini { display: block; width: 100%; aspect-ratio: 4/3 }
 #plate { margin-top: 5px; border: 2px solid var(--plate); padding: .5rem .5rem .36rem; text-align: center; color: var(--plate); line-height: 1.14 } #plate span { display: block } #plate-bn { font-size: 1.34rem; font-weight: 700 } #plate-bn:empty { display: none } #plate-en { font-size: 1rem; font-weight: 600 }

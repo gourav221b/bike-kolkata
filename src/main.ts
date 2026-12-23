@@ -4,8 +4,9 @@ import '@fontsource-variable/anek-bangla/wght.css'
 import './style.css'
 import * as THREE from 'three'
 import { City, type Place } from './core/city'
-import { Bike } from './core/bike'
-import { Sound } from './audio'
+import { Bike, KINDS, type KindId } from './core/bike'
+import { type Line, Sound } from './audio'
+import { Things } from './sim/things'
 import { StreetMap } from './ui/map'
 import { facadeMaterial, glowTexture, groundMaterial, signAtlas, solidMaterial, U } from './render/materials'
 import { Tiles } from './render/tiles'
@@ -13,11 +14,12 @@ import { HOURS, Sky } from './render/sky'
 import { Trees } from './render/trees'
 import { flyovers, horizon, landmarks } from './render/landmarks'
 import { RiderView } from './render/rider'
-import { type Act, Crowd } from './render/people'
+import { type Act, Crowd, voiceOf } from './render/people'
 import { Models, packedMaterial } from './render/models'
-import { type Look, BIKES, Fleet, PAINTS, vehicleModels, type VType } from './render/vehicles'
+import { type Look, BIKES, Fleet, jupiter, PAINTS, vehicleModels, type VType } from './render/vehicles'
 import { signal, Traffic, Walkers } from './sim/traffic'
 
+const RIDER_SEED = 0.63 // whoever is shouting from a driving seat
 const RIDERS = [0, 1, 5, 7, 9, 13] // the men in shirts and trousers
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -51,7 +53,7 @@ async function main() {
   const models: Record<VType, Look> = vehicleModels(assets), moving = {} as Record<VType, Fleet>, still = {} as Record<VType, Fleet>
   for (const t of Object.keys(models) as VType[]) { moving[t] = new Fleet(models[t], 70, plain); still[t] = new Fleet(models[t], 70, plain); scene.add(moving[t].group, still[t].group) }
   const crowd = new Crowd(assets, 40); scene.add(crowd.group); const traffic = new Traffic(city, touch ? 34 : 70), walkers = new Walkers(city, touch ? 70 : 190)
-  const bike = new Bike(city), rider = new RiderView(); scene.add(rider.group); const lamps = signalLamps(); scene.add(lamps.mesh); const games = cricket(city), birds = flock(); scene.add(birds.mesh); const goats = herd(city, assets); scene.add(goats.group); const sound = new Sound(), map = new StreetMap(city)
+  const bike = new Bike(city), rider = new RiderView(), mount = new Fleet(jupiter(assets), 1, plain), things = new Things(tiles, trees); scene.add(rider.group, mount.group); const lamps = signalLamps(); scene.add(lamps.mesh); const games = cricket(city), birds = flock(); scene.add(birds.mesh); const goats = herd(city, assets); scene.add(goats.group); const sound = new Sound(), map = new StreetMap(city)
   say(0.95)
 
   // A few real lights hop between the nearest street lamps after dark.
@@ -66,13 +68,13 @@ async function main() {
 
   // ---------- input ----------
   const keys = new Set<string>(), look = { x: 0, y: 0 }, pad = { on: false, x: 0, y: 0, brake: false }; let mode: 'intro' | 'dive' | 'ride' = 'intro', dive = 0, mapOpen = false, belled = 0, hour = 0
-  const ring = () => { belled = 0.8; rider.ring(); sound.bell(); hint('bell') }
+  const ring = () => { belled = 0.8; if (bike.kind === KINDS.cycle) { rider.ring(); sound.bell() } else sound.peep(); hint('bell') }
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), onButton = e.target instanceof HTMLButtonElement
     if (mode === 'intro') { if (k === 'enter' && !onButton) begin(); return }
     if (k === 'escape' && mapOpen) return openMap(false); if (k === 'm') return openMap(!mapOpen); if (mapOpen) return
     if (k === ' ') { if (onButton) (e.target as HTMLElement).blur(); e.preventDefault(); if (!e.repeat) ring(); return } if (k.startsWith('arrow')) e.preventDefault()
-    if (k === 't' && !e.repeat) nextHour(); if (k === 'n' && !e.repeat) mute(); if (k === 'r' && !e.repeat) { const s = spot(bike.x, bike.z); bike.place(s.x, s.z, s.heading) } keys.add(k)
+    if (k === 't' && !e.repeat) nextHour(); if (k === 'n' && !e.repeat) mute(); if (k === 'v' && !e.repeat) mountUp(bike.kind.id === 'cycle' ? 'jupiter' : 'cycle'); if (k === 'c' && !e.repeat) swapView(); if (k === 'r' && !e.repeat) { const s = spot(bike.x, bike.z); bike.place(s.x, s.z, s.heading) } keys.add(k)
   })
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear())
   let drag: { id: number; x: number; y: number } | null = null
@@ -93,30 +95,50 @@ async function main() {
   const hourB = $('#hour'), soundB = $('#sound'); function nextHour() { hour = (hour + 1) % HOURS.length; setHour() } function setHour() { sky.set(HOURS[hour]); hourB.textContent = HOURS[hour].label; pool.opacity = HOURS[hour].night * 0.85; pool.visible = HOURS[hour].night > 0.05; rider.lamp.intensity = HOURS[hour].night * 16 }
   function mute() { const v = sound.toggle(); soundB.textContent = v ? 'Sound on' : 'Sound off'; soundB.setAttribute('aria-pressed', String(v)) }
   hourB.onclick = nextHour; soundB.onclick = mute; $('#open-map').onclick = () => openMap(true); $('#close-map').onclick = () => openMap(false); $('#bell').onclick = ring; setHour()
+  const vehicleB = $('#vehicle'), cameraB = $('#camera'); let follow = true
+  function mountUp(id: KindId) { const two = id === 'jupiter'; bike.kind = KINDS[id]; bike.speed = Math.min(bike.speed, bike.kind.fast); vehicleB.textContent = bike.kind.name; cameraB.hidden = !two; $('#hint-go').textContent = two ? 'throttle' : 'pedal'; $('#hint-fast').textContent = two ? 'full throttle' : 'stand on the pedals'; $('#hint-bell').textContent = two ? 'sound the horn' : 'ring the bell'; $('#hint-ride').textContent = two ? 'go back to the cycle' : 'take the TVS Jupiter'; $('#bell span').textContent = two ? 'পিপ' : 'ক্রিং'; $('#bell').setAttribute('aria-label', two ? 'Sound the horn' : 'Ring the bell'); camYaw = bike.heading; rider.lamp.intensity = HOURS[hour].night * 16; try { localStorage.setItem('kolkata-ride', id) } catch { /* private window */ } }
+  function swapView() { if (bike.kind === KINDS.cycle) return; follow = !follow; cameraB.textContent = follow ? 'Follow view' : 'Rider view'; camYaw = bike.heading }
+  vehicleB.onclick = () => { mountUp(bike.kind.id === 'cycle' ? 'jupiter' : 'cycle'); vehicleB.blur() }; cameraB.onclick = () => { swapView(); cameraB.blur() }
+  /** Who said what, and how loudly, from where you are. */
+  const shout = $('#shout'); let shoutT = 0; const speak = (kind: Line, seed: number, x: number, z: number, when = 0) => { const dx = x - bike.x, dz = z - bike.z, d = Math.hypot(dx, dz), pan = d < 0.6 ? 0 : (dx * Math.cos(bike.heading) + dz * Math.sin(bike.heading)) / d, words = sound.say(kind, voiceOf(seed), d, pan * 0.7, (seed * 13.7 + clock * 0.37) % 1, when); if (words && d < 22 && kind !== 'scream') { shout.textContent = words; shout.classList.add('up'); shoutT = 1.9 } }
   const hints = $('#hints'); let used = new Set<string>(); function hint(k: string) { if (used.has(k)) return; used.add(k); if (used.size >= 3) hints.classList.add('gone') }
   const show = (p: Place) => { $('#card-bn').textContent = p.bn; $('#card-en').textContent = p.name; $('#card-line').textContent = p.line; card.classList.add('up'); cardT = 8 }
   function begin() { if (mode !== 'intro') return; sound.start(); mode = 'dive'; dive = calm ? 0.999 : 0; from.copy(cam.position); fromQ.copy(cam.quaternion); document.body.classList.add('riding'); canvas.focus() }
   $('#start').onclick = begin
 
   // ---------- the loop ----------
-  const from = new THREE.Vector3(), fromQ = new THREE.Quaternion(), eye = new THREE.Vector3(), eyeQ = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), tmp = new THREE.Vector3(), M = new THREE.Matrix4(), carAt = new THREE.Vector2(1e9, 0); let clock = 0, acc = 0, last = performance.now(), slow = 0, frames = 0, street = '', hitCool = 0
+  const from = new THREE.Vector3(), fromQ = new THREE.Quaternion(), eye = new THREE.Vector3(), eyeQ = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), tmp = new THREE.Vector3(), M = new THREE.Matrix4(), carAt = new THREE.Vector2(1e9, 0); let clock = 0, acc = 0, last = performance.now(), slow = 0, frames = 0, street = '', hitCool = 0, camYaw = bike.heading, wasDown = false; const camD = { d: 4.4 }
   const resize = () => { gl.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.fov = cam.aspect < 0.8 ? 82 : 68; cam.updateProjectionMatrix(); if (mapOpen) drawBig() }; addEventListener('resize', resize); resize()
-  function eyes() { tmp.set(0, 1.62, 0.12).applyAxisAngle(new THREE.Vector3(0, 0, 1), -bike.lean * 0.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), -bike.heading); const v = Math.abs(bike.speed); eye.set(bike.x + tmp.x, bike.y + tmp.y + (calm ? 0 : Math.sin(bike.crank * 2) * 0.008 * Math.min(1, v / 3)), bike.z + tmp.z); E.set(-0.13 + look.y + bike.pitch * 0.6 - bike.bump * 0.09, -bike.heading + look.x - bike.steer * 0.12, calm ? 0 : -bike.lean * 0.5); eyeQ.setFromEuler(E) }
+  const riding = () => bike.kind === KINDS.jupiter
+  /** Behind and above the scooter, pulled in when a wall is in the way. */
+  function chase() {
+    const a = camYaw - look.x, s = Math.sin(a), c = Math.cos(a), shake = calm ? 0 : bike.bump * 0.12 * Math.sin(clock * 60); let far = 4.6 + Math.min(1.6, Math.abs(bike.speed) * 0.08); for (let d = 0.8; d < far; d += 0.4) if (city.blocked(bike.x - s * d, bike.z + c * d)) { far = Math.max(1.6, d - 0.5); break }
+    camD.d += (far - camD.d) * (far < camD.d ? 0.35 : 0.04); eye.set(bike.x - s * camD.d, bike.y + 1.95 - look.y * 1.6 + shake, bike.z + c * camD.d); eye.y = Math.max(bike.y + 0.5, eye.y); M.lookAt(eye, tmp.set(bike.x + s * 1.6, bike.y + 1.05 - bike.tumble * 0.4, bike.z - c * 1.6), cam.up); eyeQ.setFromRotationMatrix(M)
+  }
+  function eyes() { if (riding() && follow) return chase(); const T = bike.tumble, roll = bike.side * T * (calm ? 0.2 : 1.05); tmp.set(0, (riding() ? 1.47 : 1.62) * (1 - T * 0.72), riding() ? 0.34 : 0.12).applyAxisAngle(new THREE.Vector3(0, 0, 1), -bike.lean * 0.8 - bike.side * T * 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), -bike.heading); const v = Math.abs(bike.speed); eye.set(bike.x + tmp.x, bike.y + tmp.y + (calm ? 0 : Math.sin(bike.crank * 2) * 0.008 * Math.min(1, v / 3)), bike.z + tmp.z); E.set(-0.13 + look.y + bike.pitch * 0.6 - bike.bump * 0.09, -bike.heading + look.x - bike.steer * 0.12, (calm ? 0 : -bike.lean * 0.5 + Math.sin(clock * 17) * bike.wobble * 0.03) - roll); eyeQ.setFromEuler(E) }
+  /** Everything the bike touched in this step: walls, street furniture, then traffic. */
+  function impacts() {
+    let hard = bike.wall, what: Parameters<Sound['smash']>[1] = 'wall'; const t = things.hit(bike); if (t && t.dv > hard) { hard = t.dv; what = t.s }
+    const c = traffic.hit(bike); if (c && c.dv > hard) { hard = c.dv; what = 'car' } if (hard > 0.7 && hitCool < 0) { sound.smash(Math.min(1, hard / 7), what); hitCool = 0.3; if (c && what === 'car' && c.t !== 'tram') speak('angry', RIDER_SEED, c.x, c.z, 0.7); if (what === 'stall') speak('angry', RIDER_SEED, t!.x, t!.z, 0.6) }
+    if (bike.down && !wasDown) { sound.scrape(Math.min(1, Math.hypot(bike.kx, bike.kz) / 7), bike.surface !== 'grass'); keys.clear() } wasDown = bike.down > 0
+  }
   function sim(dt: number) {
     clock += dt; U.time.value = clock; belled = Math.max(0, belled - dt); hitCool -= dt
-    const k = (...a: string[]) => a.some((q) => keys.has(q)) ? 1 : 0, riding = mode === 'ride' && !mapOpen, pedal = riding ? Math.max(k('w', 'arrowup'), pad.y > 0.12 ? pad.y : 0) : 0, brake = riding ? Math.max(k('s', 'arrowdown'), pad.y < -0.25 ? 1 : 0) : mapOpen ? 1 : 0, steer = riding ? Math.max(-1, Math.min(1, k('d', 'arrowright') - k('a', 'arrowleft') + pad.x * Math.abs(pad.x))) : 0
+    const k = (...a: string[]) => a.some((q) => keys.has(q)) ? 1 : 0, riding2 = mode === 'ride' && !mapOpen, pedal = riding2 ? Math.max(k('w', 'arrowup'), pad.y > 0.12 ? pad.y : 0) : 0, brake = riding2 ? Math.max(k('s', 'arrowdown'), pad.y < -0.25 ? 1 : 0) : mapOpen ? 1 : 0, steer = riding2 ? Math.max(-1, Math.min(1, k('d', 'arrowright') - k('a', 'arrowleft') + pad.x * Math.abs(pad.x))) : 0
     if (pedal) hint('pedal'); if (steer) hint('steer')
-    if (!mapOpen) { bike.step(dt, { pedal, brake: mapOpen ? 0 : brake, steer, sprint: !!k('shift') || pad.y > 0.92 }); const h = traffic.hit(bike); if (h && hitCool < 0) { bike.speed *= 0.25; bike.bump = Math.min(1, h / 7); hitCool = 0.7 } if (bike.bump > 0.3 && hitCool > 0.66 || bike.bump > 0.5 && hitCool < 0) { sound.thud(); hitCool = 0.65 } }
-    const f = mode === 'intro' ? { x: first.x, z: first.z } : bike; traffic.step(dt, clock, { x: f.x, z: f.z, vx: Math.sin(bike.heading) * bike.speed, vz: -Math.cos(bike.heading) * bike.speed }); walkers.step(dt, clock, f, belled > 0); for (const h of traffic.honks) sound.horn(Math.hypot(h.x - bike.x, h.z - bike.z), h.big)
+    if (!mapOpen) { bike.step(dt, { pedal, brake: mapOpen ? 0 : brake, steer, sprint: !!k('shift') || pad.y > 0.92 }); impacts() }
+    const f = mode === 'intro' ? { x: first.x, z: first.z } : bike; traffic.step(dt, clock, { x: f.x, z: f.z, vx: Math.sin(bike.heading) * bike.speed, vz: -Math.cos(bike.heading) * bike.speed }); walkers.step(dt, clock, f, belled > 0, riding2 ? bike : undefined); for (const o of walkers.cries) { if (o.kind === 'hit') { sound.smash(Math.min(1, o.dv / 5), 'body'); speak('scream', o.seed, o.x, o.z) } else speak(o.kind, o.seed, o.x, o.z) } { const g = riding2 ? goats.meet(bike, dt) : 0; if (g === 1) sound.bleat(); if (g === 2) sound.yelp() } if (shoutT > 0 && (shoutT -= dt) <= 0) shout.classList.remove('up'); camYaw += Math.atan2(Math.sin(bike.heading - camYaw), Math.cos(bike.heading - camYaw)) * Math.min(1, dt * 3.6); for (const h of traffic.honks) sound.horn(Math.hypot(h.x - bike.x, h.z - bike.z), h.big)
     if (!drag && Math.abs(bike.speed) > 1.5) { look.x *= 1 - Math.min(1, dt * 1.1); look.y *= 1 - Math.min(1, dt * 1.1) }
-    sound.update(dt, Math.abs(bike.speed), !pedal, bike.surface !== 'road', Math.min(1, traffic.cars.filter((c) => Math.hypot(c.x - bike.x, c.z - bike.z) < 60).length / 14))
+    sound.update(dt, Math.abs(bike.speed), !pedal, bike.surface !== 'road', Math.min(1, traffic.cars.filter((c) => Math.hypot(c.x - bike.x, c.z - bike.z) < 60).length / 14), riding() && riding2 && !bike.down ? pedal : -1)
   }
+  /** Someone sitting astride, tipping over with their machine. */
+  const seat = (seed: number, x: number, y: number, z: number, ry: number, back: number, up: number, roll: number, who: number) => { const s = Math.sin(ry), c = Math.cos(ry); crowd.add(seed, x - s * back - c * up * Math.sin(roll), y + up * Math.cos(roll) + Math.abs(Math.sin(roll)) * 0.1, z - c * back + s * up * Math.sin(roll), ry, 0, 'sit', who, roll ? { x: s, z: c, a: roll } : undefined) }
   function draw() {
     const x = mode === 'intro' ? cam.position.x : bike.x, z = mode === 'intro' ? cam.position.z : bike.z; (scene.fog as THREE.FogExp2).density = sky.hour.dense * (mode === 'intro' ? 0.5 : mode === 'dive' ? 0.5 + dive * 0.5 : 1); tiles.update(bike.x, bike.z); trees.update(x, z); sky.follow(bike.x, 0, bike.z); if (U.night.value > 0.05 || bulbs[0].intensity) relight()
-    for (const t in moving) moving[t as VType].begin(bike.x, bike.z); for (const c of traffic.cars) moving[c.t].add(c.x, 0, c.z, c.h, c.t === 'motorbike' ? BIKES[Math.floor(c.seed * 5)] : c.t === 'car' || c.t === 'scooter' ? PAINTS[Math.floor(c.seed * PAINTS.length)] : '#ffffff'); for (const t of traffic.trams) moving.tram.add(t.x, 0.15, t.z, t.h); for (const t in moving) moving[t as VType].end()
+    for (const t in moving) moving[t as VType].begin(bike.x, bike.z); for (const c of traffic.cars) moving[c.t].add(c.x + c.ox, 0, c.z + c.oz, c.h + c.oh, c.t === 'motorbike' ? BIKES[Math.floor(c.seed * 5)] : c.t === 'car' || c.t === 'scooter' ? PAINTS[Math.floor(c.seed * PAINTS.length)] : '#ffffff', c.tilt); for (const t of traffic.trams) moving.tram.add(t.x, 0.15, t.z, t.h); for (const t in moving) moving[t as VType].end()
     if (Math.hypot(carAt.x - bike.x, carAt.y - bike.z) > 20) { carAt.set(bike.x, bike.z); for (const t in still) still[t as VType].begin(bike.x, bike.z); const near = tiles.parked.map((p) => ({ p, d: Math.hypot(p.x - bike.x, p.z - bike.z) })).filter((o) => o.d < 240).sort((a, b) => a.d - b.d); for (const { p } of near) still[p.t].add(p.x, 0, p.z, p.ry, p.t === 'motorbike' ? BIKES[Math.floor(p.s * 5)] : p.t === 'car' || p.t === 'scooter' ? PAINTS[Math.floor(p.s * PAINTS.length)] : '#ffffff'); for (const t in still) still[t as VType].end() }
-    crowd.begin(cam.position.x, cam.position.z); for (const p of walkers.list) crowd.add(p.seed, p.x, city.height(p.x, p.z), p.z, p.h, p.idle ? clock + p.ph * 3 : p.ph, p.idle ? (p.seed < 0.5 ? 'stand' : 'wait') : 'walk'); for (const c of traffic.cars) if (c.t === 'rickshaw') crowd.add(c.seed, c.x + Math.sin(c.h) * 1.75, 0, c.z + Math.cos(c.h) * 1.75, c.h, clock * 6.6, c.v > 0.2 ? 'walk' : 'stand', 3); else if (c.t === 'scooter' || c.t === 'motorbike') crowd.add(c.seed, c.x - Math.sin(c.h) * 0.22, c.t === 'scooter' ? 0.36 : 0.3, c.z - Math.cos(c.h) * 0.22, c.h, 0, 'sit', RIDERS[Math.floor(c.seed * RIDERS.length)]); else if (c.t === 'auto' && Math.hypot(c.x - bike.x, c.z - bike.z) < 60) crowd.add(c.seed, c.x + Math.sin(c.h) * 0.25, 0.12, c.z + Math.cos(c.h) * 0.25, c.h, 0, 'sit', 1); games.draw(crowd, bike.x, bike.z, clock); crowd.end(); lamps.draw(city, tiles, bike.x, bike.z, clock); birds.draw(bike.x, bike.z, clock); goats.draw(bike.x, bike.z, clock)
-    rider.update(bike, 1 / 60, clock, look.x); rider.group.visible = mode !== 'intro'
+    crowd.begin(cam.position.x, cam.position.z); for (const p of walkers.list) crowd.add(p.seed, p.x, city.height(p.x, p.z) + p.y + Math.sin(p.tilt) * 0.13, p.z, p.h, p.idle || p.cross || p.fell ? clock + p.ph * 3 : p.ph, p.idle || p.cross || p.fell ? (p.seed < 0.5 ? 'stand' : 'wait') : 'walk', -1, p.fell ? { x: p.tx, z: p.tz, a: p.tilt } : undefined); for (const c of traffic.cars) if (c.t === 'rickshaw') crowd.add(c.seed, c.x + c.ox + Math.sin(c.h) * 1.75, 0, c.z + c.oz + Math.cos(c.h) * 1.75, c.h, clock * 6.6, c.v > 0.2 ? 'walk' : 'stand', 3); else if (c.t === 'scooter' || c.t === 'motorbike') seat(c.seed, c.x + c.ox, 0, c.z + c.oz, c.h + c.oh, 0.22, c.t === 'scooter' ? 0.36 : 0.3, c.tilt, RIDERS[Math.floor(c.seed * RIDERS.length)]); else if (c.t === 'auto' && Math.hypot(c.x - bike.x, c.z - bike.z) < 60) crowd.add(c.seed, c.x + c.ox + Math.sin(c.h) * 0.25, 0.12, c.z + c.oz + Math.cos(c.h) * 0.25, c.h, 0, 'sit', 1); if (riding() && mode !== 'intro') { const roll = bike.lean + bike.side * bike.tumble * 1.36, ry = Math.PI - bike.heading; mount.begin(bike.x, bike.z); mount.add(bike.x, bike.y + Math.sin(Math.abs(bike.tumble) * 1.36) * 0.2, bike.z, ry, '#ffffff', roll + Math.sin(clock * 17) * bike.wobble * 0.05, -bike.pitch); mount.end(); if (follow) seat(0.31, bike.x, bike.y, bike.z, ry, 0.2, 0.36, roll, 7) } mount.group.visible = riding() && mode !== 'intro'; games.draw(crowd, bike.x, bike.z, clock); crowd.end(); lamps.draw(city, tiles, bike.x, bike.z, clock); birds.draw(bike.x, bike.z, clock); goats.draw(bike.x, bike.z, clock)
+    rider.update(bike, 1 / 60, clock, look.x); rider.group.visible = mode !== 'intro' && !riding()
     if (mode === 'intro') { const a = calm ? 0.4 : clock * 0.014 + 0.1; cam.position.set(-760 + Math.cos(a) * 480, 235, 560 - a * 330); cam.lookAt(290, 10, -90 - a * 120) }
     else { eyes(); if (mode === 'dive') { const u = dive * dive * (3 - 2 * dive); cam.position.lerpVectors(from, eye, u); cam.position.y = from.y + (eye.y - from.y) * u + Math.sin(u * Math.PI) * 26; M.lookAt(cam.position, tmp.set(eye.x + Math.sin(bike.heading) * 18, eye.y, eye.z - Math.cos(bike.heading) * 18), cam.up); const q = new THREE.Quaternion().setFromRotationMatrix(M); cam.quaternion.slerpQuaternions(fromQ, q, Math.min(1, u * 2.2)); if (u > 0.82) cam.quaternion.slerp(eyeQ, (u - 0.82) / 0.18) } else { cam.position.copy(eye); cam.quaternion.copy(eyeQ) } }
     lens(); gl.render(scene, cam)
@@ -134,9 +156,10 @@ async function main() {
     // Drop resolution if this machine is struggling.
     if (mode === 'ride' && document.visibilityState === 'visible') { slow = slow * 0.97 + dt * 0.03; if (frames % 90 === 0 && slow > 1 / 38 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.85); gl.setPixelRatio(ratio); resize() } }
   }
+  try { if (localStorage.getItem('kolkata-ride') === 'jupiter') mountUp('jupiter') } catch { /* private window */ }
   for (let i = 0; i < 30; i++) sim(1 / 30); for (let i = 0; i < 60; i++) tiles.update(bike.x, bike.z); draw(); say(1); document.body.classList.add('ready')
   if (!query.has('still')) gl.setAnimationLoop(frame)
-  if (debug) Object.assign(window, { kolkata: { bike, city, cam, gl, scene, traffic, hours: HOURS, info: gl.info, async shot(o: { x?: number; z?: number; h?: number; hour?: number; place?: string; look?: [number, number]; cam?: number[]; steps?: number; see?: VType | 'person'; side?: number; hud?: boolean; keys?: string[] }) {
+  if (debug) Object.assign(window, { kolkata: { bike, city, cam, gl, scene, traffic, walkers, things, mountUp, swapView, sim, draw, sound, hours: HOURS, info: gl.info, async shot(o: { x?: number; z?: number; h?: number; hour?: number; place?: string; look?: [number, number]; cam?: number[]; steps?: number; see?: VType | 'person'; side?: number; hud?: boolean; keys?: string[] }) {
     if (o.hour !== undefined) { hour = o.hour; setHour() } mode = o.cam ? 'intro' : 'ride'; document.body.classList.add('riding'); hud.classList.add('live'); if (o.place) go(city.places.find((p) => p.id === o.place)!); if (o.x !== undefined) { const s = spot(o.x, o.z!); bike.place(s.x, s.z, o.h ?? s.heading) } for (const q of o.keys ?? []) keys.add(q); for (let i = 0; i < (o.steps ?? 20); i++) sim(1 / 30); keys.clear(); if (o.look) { look.x = o.look[0]; look.y = o.look[1] } for (let i = 0; i < 90; i++) tiles.update(bike.x, bike.z); if (o.see) { const all = o.see === 'person' ? walkers.list : o.see === 'tram' ? traffic.trams : [...tiles.parked.filter((q) => q.t === o.see).map((q) => ({ x: q.x, z: q.z, h: q.ry })), ...traffic.cars.filter((q) => q.t === o.see)], c = all.map((q) => ({ q, d: Math.hypot(q.x - bike.x, q.z - bike.z) })).sort((a, b) => a.d - b.d)[0].q, r = o.see === 'tram' ? 15 : o.see === 'bus' ? 10 : o.see === 'person' ? 2.6 : 5.2, a = c.h + (o.side ?? 0.7); o.cam = [c.x + Math.sin(a) * r, o.see === 'person' ? 1.5 : 1.9, c.z + Math.cos(a) * r, c.x, o.see === 'bus' || o.see === 'tram' ? 1.6 : 0.95, c.z] } if (o.cam) { mode = 'ride'; draw(); const c = o.cam; cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); trees.update(c[0], c[2]); rider.group.visible = false; (scene.fog as THREE.FogExp2).density *= c[1] > 60 ? 0.5 : 1; lens(); gl.render(scene, cam) } else draw(); interfaceTick(0.1); return { calls: gl.info.render.calls, tris: gl.info.render.triangles } } } })
 }
 function fail(text: string) { document.body.classList.add('failed'); $('#status').textContent = text }
@@ -154,11 +177,21 @@ function cricket(city: City) {
 }
 /** The Maidan's goats, who shuffle off if you ride at them, and the street dogs, who do not. */
 function herd(city: City, assets: Models) {
-  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), at: { x: number; z: number; r: number; s: number; k: number }[] = []
+  const group = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), at: { x: number; z: number; r: number; s: number; k: number; vx?: number; vz?: number; y?: number; vy?: number }[] = []
   for (const [cx, cz, n] of [[-640, 330, 14], [-520, 200, 10], [-120, 40, 12], [-380, -300, 10], [-90, 560, 10], [-300, 420, 12], [-820, 560, 12]]) for (let i = 0; i < n; i++) { const a = i * 2.4, r = 2 + Math.sqrt(i) * 3.4, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, h = city.nearest(x, z); if (city.isGreen(x, z) && !city.blocked(x, z) && (!h || h.d > h.edge.w / 2 + h.edge.walk + 1)) at.push({ x, z, r: i * 1.9, s: 0.72 + (i % 4) * 0.1, k: i % 3 ? 0 : 1 }) }
   city.edges.forEach((e, i) => { if (i % 5 || e.len < 40 || e.walk < 1.3) return; const p = city.at(e, e.len * 0.5), off = e.w / 2 + e.walk * 0.6; at.push({ x: p.x - p.dz * off, z: p.z + p.dx * off, r: i, s: 0.78, k: 2 }) })
   const sets = (['goat', 'goat', 'dog'] as const).map((k, i) => { const { m, depth } = packedMaterial(assets.tex[i === 1 ? 'goat2' : k], { roughness: 0.9 }); return assets.m[k].lods.map((g, l) => { const mesh = new THREE.InstancedMesh(g, m, 60); mesh.customDepthMaterial = depth; mesh.castShadow = !l; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, c); group.add(mesh); return { mesh, n: 0 } }) })
-  return { group, draw(x: number, z: number, t: number) { for (const s of sets.flat()) s.n = 0; at.forEach((g, i) => { const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz); if (d > 190) return; if (d < 3.5 && g.k < 2) { g.x += (dx / d) * 0.06; g.z += (dz / d) * 0.06; g.r = Math.atan2(dx, dz) } const s = sets[g.k][d > 28 ? 1 : 0]; if (s.n >= 60) return; o.position.set(g.x, g.k < 2 ? 0.08 : 0.14, g.z); o.rotation.y = g.r + (g.k < 2 ? Math.sin(t * 0.2 + i) * 0.3 : 0); o.scale.setScalar(g.s); o.updateMatrix(); s.mesh.setMatrixAt(s.n, o.matrix); s.mesh.setColorAt(s.n++, c.set(['#ffffff', '#d8c0a8', '#a89080', '#ffe9d0'][i % 4])) }); for (const s of sets.flat()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } } }
+  return { group,
+    /** Nudges any animal you ride into out of the way. Returns 1 for a goat, 2 for a dog. */
+    meet(b: Bike, dt: number) {
+      let heard = 0
+      for (const g of at) {
+        if (g.vy !== undefined) { g.vy -= 9.8 * dt; g.y = Math.max(0, g.y! + g.vy * dt); g.x += g.vx! * dt; g.z += g.vz! * dt; if (!g.y) { const k = Math.exp(-dt * 5); g.vx! *= k; g.vz! *= k; if (Math.hypot(g.vx!, g.vz!) < 0.1) g.vy = undefined } continue }
+        if (Math.abs(g.x - b.x) > 2 || Math.abs(g.z - b.z) > 2) continue
+        for (const p of b.body()) { const dx = p.x - g.x, dz = p.z - g.z, d = Math.hypot(dx, dz) || 1; if (d > p.r + 0.3 || Math.abs(b.speed) < 1.2) continue; const m = g.k < 2 ? 32 : 24, v = b.knock(p.a, dx / d, dz / d, m, 0, 0, 0.1) / m; if (v < 0.5) break; g.vx = (-dx / d) * Math.min(5, v); g.vz = (-dz / d) * Math.min(5, v); g.y = 0.01; g.vy = 1.6; g.r = Math.atan2(-dx, -dz); heard = g.k < 2 ? 1 : 2; break }
+      } return heard
+    },
+    draw(x: number, z: number, t: number) { for (const s of sets.flat()) s.n = 0; at.forEach((g, i) => { const dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz); if (d > 190) return; if (d < 3.5 && g.k < 2) { g.x += (dx / d) * 0.06; g.z += (dz / d) * 0.06; g.r = Math.atan2(dx, dz) } const s = sets[g.k][d > 28 ? 1 : 0]; if (s.n >= 60) return; o.position.set(g.x, (g.k < 2 ? 0.08 : 0.14) + (g.y ?? 0), g.z); o.rotation.y = g.r + (g.k < 2 ? Math.sin(t * 0.2 + i) * 0.3 : 0); o.scale.setScalar(g.s); o.updateMatrix(); s.mesh.setMatrixAt(s.n, o.matrix); s.mesh.setColorAt(s.n++, c.set(['#ffffff', '#d8c0a8', '#a89080', '#ffe9d0'][i % 4])) }); for (const s of sets.flat()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } } }
 }
 /** Crows, wheeling over wherever you happen to be. */
 function flock() {

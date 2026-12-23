@@ -52,9 +52,13 @@ Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenSt
 
 Buildings, signs, taxis, trams, landmarks and sound are built in code when the page loads.
 
+## Collisions
+
+`src/core/bike.ts` handles every hit through one momentum exchange (`knock`), so a wall, a bus, a goat and a pedestrian each push back according to weight. Hit something hard enough and you fall off, slide, and get up again. People who are hit go down, swear at you in Bengali and stand back up. Children always get out of the way and can't be hit. `scripts/audio/voices.py` makes the voices, and `scripts/stage.mjs` photographs staged crashes.
+
 ## Tests
 
-`npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. It also checks that the streets join up and that no building stands in the road.
+`npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. A second set rides into walls, vehicles and people on purpose. The tests also check that the streets join up and that no building stands in the road.
 
 ## Deploy
 
@@ -69,7 +73,8 @@ Inspired by [Ride a bike through New York](https://bikenyc.netlify.app/) by Anmo
 The code is under the MIT License (see `LICENSE`). These parts keep their own terms:
 
 - **Map data** in `data/osm-streets.json`, `data/buildings.json` and `public/data/city.json`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
-- **Auto-rickshaw, bus and motorbike** in `public/models`: CC BY 4.0, so their makers must be credited.
+- **Auto-rickshaw, bus, motorbike and TVS Jupiter** in `public/models`: CC BY 4.0, so their makers must be credited.
+- **Voices** in `public/audio`: CC BY-SA 4.0.
 - **People, goats and dogs**: MIT, © Microsoft. **Leaves**: MIT, © Daniel Greenheck. **Bark**: CC0.
 
 Every maker is listed in `credits/assets.html`.
