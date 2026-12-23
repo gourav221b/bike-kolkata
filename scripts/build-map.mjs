@@ -183,11 +183,13 @@ const middle = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, 
 // ---------- buildings ----------
 // What we know of well-known buildings: storeys, and how they are finished.
 const KNOWN = {
-  'The Oberoi Grand': [4, 'white'], 'New Market': [2, 'brick'], 'Lok Bhavan': [4, 'white'], 'Indian Museum': [3, 'white'], 'Park Mansion': [4, 'park'], 'Queens Mansions': [7, 'queens'], 'Chowringhee Mansions': [5, 'white'], 'Esplanade Mansions': [6, 'ochre'], 'Old Building of the Asiatic Society': [3, 'asiatic'],
+  'The Oberoi Grand': [4, 'white'], 'New Market': [2, 'market'], 'Lok Bhavan': [4, 'white'], 'Indian Museum': [3, 'museum'], 'Park Mansion': [4, 'park'], 'Queens Mansions': [7, 'queens'], 'Chowringhee Mansions': [5, 'white'], 'Esplanade Mansions': [6, 'ochre'], 'Old Building of the Asiatic Society': [3, 'asiatic'],
   'Calcutta Town Hall': [3, 'white'], 'Vidhan Sabha Bhawan': [3, 'white'], 'Tata Centre': [18, 'tata'], 'Apeejay House': [9, 'office'], 'Park Center': [11, 'office'], 'Quest Mall': [6, 'glass'], 'The Park': [7, 'office'], "Saint Xavier's Collegiate School": [4, 'white'], 'Jubilee Building': [4, 'ochre'], 'Rabindra Sadan': [4, 'white'], 'Nandan West Bengal Film Centre': [4, 'white'], 'Forum Courtyard Mall': [6, 'glass'],
 }
 // Buildings the map has no name for, found by a point inside them (metres) and told apart from photographs.
 const UNNAMED = [[300, -1180, 4, 'metropolitan'], [367, 60, 7, 'stephen'], [185, -225, 4, 'society']]
+/** The open square in front of New Market holds only low kiosks. */
+const forecourt = (x, z) => x > 335 && x < 486 && z > -737 && z < -704
 function areaOf(p) { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2 }
 const buildings = []
 for (const b of outlines) {
@@ -197,7 +199,7 @@ for (const b of outlines) {
   const whole = Math.abs(areaOf(b.p)), known = KNOWN[b.n], seen = UNNAMED.find(([x, z]) => inside(b.p, x, z))
   for (const piece of boolean([toC(b.p)], near(cx, cz, b.p), Clip.ClipType.ctDifference)) {
     const q = fromC(Clip.JS.Lighten(piece, 12)), A = Math.abs(areaOf(q)); if (q.length < 3 || A < 11 || A < whole * 0.12) continue
-    const guess = known?.[0] ?? b.f ?? (b.h ? Math.max(1, Math.round((b.h - 0.7) / 3.5)) : storeys(A, cx, cz)), f = seen?.[2] ?? guess; buildings.push({ p: q, h: f * 3.5 + 0.7, s: seen?.[3] ?? known?.[1] ?? (b.c === 'stadium' ? 'office' : undefined) })
+    const guess = known?.[0] ?? b.f ?? (b.h ? Math.max(1, Math.round((b.h - 0.7) / 3.5)) : storeys(A, cx, cz)), f = seen?.[2] ?? (forecourt(cx, cz) ? 1 : guess); buildings.push({ p: q, h: f * 3.5 + 0.7, s: seen?.[3] ?? known?.[1] ?? (b.c === 'stadium' ? 'office' : undefined) })
   }
 }
 /** Street surfaces that could overlap this building: whole-city polygons would be far too slow. */

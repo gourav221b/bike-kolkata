@@ -183,7 +183,7 @@ function roof() { const s = new Sheet('#8d857a'); s.grime(noiseCanvas(256, 6, (v
 
 // ---------- buildings drawn after photographs ----------
 // Rows run from the top: 0 is the third storey up, 1 the second, 2 the first. Taller buildings repeat them.
-const OWN_GRIME = [0.35, 0.25, 0.8, 0.8, 0.95, 0.45, 0.7, 0.3], ROW = (j: number) => j * FLOOR
+const OWN_GRIME = [0.35, 0.25, 0.8, 0.8, 0.95, 0.45, 0.7, 0.3, 0.4, 0.4], ROW = (j: number) => j * FLOOR
 function opening(s: Sheet, x: number, y: number, w: number, h: number, frame: string, leaf: string, arched = false, dark = '#1f262b') {
   if (arched) { s.arch(x - 9, y, w + 18, frame, 0.72); s.arch(x, y, w, leaf, 0.3) }
   s.rect(x - 9, y - (arched ? 0 : 9), w + 18, h + (arched ? 9 : 18), frame, 0.7); s.rect(x, y, w, h, leaf, 0.34); s.rect(x + 7, y + 7, w - 14, h - 14, dark, 0.16, 1, 1)
@@ -268,8 +268,37 @@ function tata() {
   const s = new Sheet('#2b2b2a'); eachBay((x, y) => { for (let k = 0; k < 2; k++) s.rect(x + 4 + k * 128, y + 70, 120, 190, pick(['#26343c', '#2c3c43', '#1f2b31']), 0.12, 1, 1); s.rect(x, y + 262, BAY, 78, '#4d4a43', 0.25) })
   for (let k = 0; k < 16; k++) s.rect(k * 64 - 6, 0, 13, S, '#c9c3b3', 0.98); return s
 }
+/** Row 0 is the open arcade at street level; rows 1 and 2 make one tall storey above it. */
+function museum() {
+  const s = new Sheet('#e4e1d7'), white = '#f3f1ea', shade = '#cfcbbf'
+  for (let i = 0; i < 4; i++) {
+    const x = i * BAY, m = x + BAY / 2, y = ROW(1) + 190
+    s.arch(m - 92, 128, 184, white, 0.8); s.arch(m - 76, 130, 152, '#2f2c27', 0.05); s.rect(m - 76, 128, 152, FLOOR - 128, '#2f2c27', 0.05, 0, 0.4)
+    const g = s.c.createLinearGradient(0, 90, 0, FLOOR); g.addColorStop(0, '#514b41'); g.addColorStop(1, '#24211d'); s.c.fillStyle = g; s.c.fillRect(m - 76, 128, 152, FLOOR - 128)
+    s.rect(m - 34, 178, 68, FLOOR - 178, '#6d6456', 0.1); s.rect(m - 76, FLOOR - 62, 152, 5, '#23272a', 0.3); for (let k = 0; k < 12; k++) s.rect(m - 73 + k * 13, FLOOR - 70, 4, 70, '#23272a', 0.3)
+    s.rect(m - 98, 122, 26, 12, white, 0.95); s.rect(m + 72, 122, 26, 12, white, 0.95)
+    s.arch(m - 72, y, 144, white, 0.78); s.arch(m - 54, y, 108, '#4c5558', 0.26); for (let k = 1; k < 6; k++) { const a = (k / 6) * Math.PI; s.c.strokeStyle = '#eceae2'; s.c.lineWidth = 5; s.c.beginPath(); s.c.moveTo(m, y); s.c.lineTo(m - Math.cos(a) * 54, y - Math.sin(a) * 45); s.c.stroke() }
+    s.rect(m - 72, y, 144, 330, white, 0.74); s.rect(m - 54, y + 4, 108, 318, '#dcdace', 0.4); s.rect(m - 2, y, 4, 322, shade, 0.2); for (let q = 14; q < 312; q += 10) { s.rect(m - 47, y + q, 41, 4, '#b5b1a4', 0.3); s.rect(m + 6, y + q, 41, 4, '#b5b1a4', 0.3) }
+    if (rnd() < 0.3) s.rect(m + 4, y + 90, 48, 130, '#2b3032', 0.15, 1, 1)
+    for (const q of i ? [x] : [x, S]) { s.rect(q - 24, ROW(1) + 100, 48, 470, white, 0.9); for (const d of [-13, 0, 13]) s.rect(q + d - 2, ROW(1) + 130, 4, 420, shade, 0.7); s.rect(q - 34, ROW(1) + 84, 68, 32, white, 0.98); s.rect(q - 32, ROW(1) + 560, 64, 26, white, 0.98) }
+    balusters(s, x + 30, S - 96, BAY - 60, 62, white, '#8a867a')
+  }
+  band(s, ROW(1), 26, white, 0.99); band(s, ROW(1) + 34, 12, white, 0.85); for (let k = 0; k < 48; k++) s.rect(k * (S / 48), ROW(1) + 48, 11, 16, white, 0.92); band(s, S - 24, 24, white, 0.96); band(s, 0, 26, white, 0.96); return s
+}
+/** Red brick Gothic. Only row 2 is used: one tall storey over the shops. */
+function market() {
+  const s = new Sheet('#a83c28'), white = '#f0eadb'
+  for (let y = 0; y < S; y += 9) { s.rect(0, y, S, 2, 'rgba(70,22,14,.35)', 0.44); for (let x = (y / 9) % 2 ? 0 : 11; x < S; x += 22) if (rnd() < 0.5) s.rect(x, y + 2, 20, 7, pick(['#b5452e22', '#7d291b33', '#c4583c22']), 0.52) }
+  for (const j of [0, 1, 2]) for (let i = 0; i < 2; i++) {
+    const m = i * BAY * 2 + BAY, y = ROW(j) + 250
+    s.arch(m - 172, y + 34, 344, white, 0.86); s.arch(m - 128, y + 34, 256, '#27483a', 0.3); s.rect(m - 172, y + 30, 44, 30, white, 0.86); s.rect(m + 128, y + 30, 44, 30, white, 0.86); for (let k = -3; k < 4; k++) s.rect(m + k * 34 - 3, y - 56 + Math.abs(k) * 13, 6, 88 - Math.abs(k) * 13, '#173026', 0.36)
+    s.rect(i * BAY * 2 - 22, ROW(j), 44, FLOOR, '#9a3323', 0.86); if (!i) s.rect(S - 22, ROW(j), 22, FLOOR, '#9a3323', 0.86); for (let k = 0; k < 8; k++) s.rect(m - 210 + k * 56, ROW(j) + 78, 26, 9, white, 0.7)
+    band(s, ROW(j), 16, '#8f2f20', 0.95); band(s, ROW(j) + 52, 8, white, 0.8); band(s, ROW(j) + FLOOR - 16, 16, white, 0.9)
+  }
+  return s
+}
 
-export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14, park: 15, metropolitan: 16, queens: 17, stephen: 18, stephenTop: 19, asiatic: 20, society: 21, tata: 22 }
+export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14, park: 15, metropolitan: 16, queens: 17, stephen: 18, stephenTop: 19, asiatic: 20, society: 21, tata: 22, museum: 23, market: 24 }
 
 function normals(h: CanvasRenderingContext2D, n: number, strength: number) {
   const t = ctx(n, n); t.drawImage(h.canvas, 0, 0, n, n); const d = t.getImageData(0, 0, n, n).data, out = new Uint8Array(n * n * 2)
@@ -296,7 +325,7 @@ function arrays(sheets: Sheet[], strength: number, aniso: number) {
 export function facades(aniso: number) {
   reseed(11)
   const stain = noiseCanvas(512, 5, (v) => { const g = 90 + Math.min(1, v * 1.5) * 165; return [g, g * 0.985, g * 0.95, 255] })
-  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof(), park(), metropolitan(), queens(), stephen(), stephenTop(), asiatic(), society(), tata()]
+  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof(), park(), metropolitan(), queens(), stephen(), stephenTop(), asiatic(), society(), tata(), museum(), market()]
   list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : i > 14 ? OWN_GRIME[i - 15] : 0.75) })
   return arrays(list, 3.2, aniso)
 }
