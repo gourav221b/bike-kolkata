@@ -6,7 +6,7 @@ import { LAYER, signUV } from './paint'
 
 export type PropType = 'lamp' | 'pole' | 'tea' | 'hawker' | 'bin' | 'tube' | 'bench' | 'stop' | 'signal' | 'plate' | 'metro' | 'festoon' | 'rail'
 export interface Prop { t: PropType; x: number; z: number; ry: number; s: number; a?: number; b?: number }
-export interface Parked { t: 'taxi' | 'car' | 'rickshaw' | 'auto' | 'scooter' | 'motorbike'; x: number; z: number; ry: number; s: number }
+export interface Parked { t: 'taxi' | 'car' | 'nano' | 'cart' | 'rickshaw' | 'auto' | 'scooter' | 'motorbike'; x: number; z: number; ry: number; s: number }
 export interface Lights { pools: number[]; bulbs: number[]; tint: number[]; size: number[] }
 interface Tile { x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; blds: Building[]; props: Prop[]; near?: THREE.Group; nearGeo: THREE.BufferGeometry[] }
 
@@ -33,7 +33,7 @@ export class Tiles {
     for (const b of city.buildings) tile(b.x, b.z).blds.push(b)
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
     this.plates = [...count].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => [n, city.edges.find((e) => e.name === n)!.bn])
-    this.furnish((p) => { if (city.blocked(p.x, p.z)) return; if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); this.fixed.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
+    this.furnish((p) => { if (city.blocked(p.x, p.z)) return; if (p.t === 'hawker' && hash(p.s * 31) < 0.5) { this.parked.push({ t: 'cart', x: p.x, z: p.z, ry: p.ry, s: p.s }); return } if ((p.t === 'lamp' || p.t === 'pole' || p.t === 'festoon') && city.underDeck(p.x, p.z, 1)) return; tile(p.x, p.z).props.push(p); this.fixed.push(p); if (p.t === 'lamp') this.lampPosts.push({ x: p.x - Math.sin(p.ry) * 2, z: p.z - Math.cos(p.ry) * 2 }) })
   }
 
   /** Builds the always-present ground and walls, a few tiles per call. */
@@ -224,7 +224,7 @@ export class Tiles {
           if (r < 0.1 && e.walk > 1.6) add({ t: 'tea', ...p, s: r * 10 }); else if (r < 0.3 && e.walk > 2.5 && !park) add({ t: 'hawker', ...p, s: r }); else if (r < 0.36) add({ t: 'bin', ...p, s: r }); else if (r < 0.4) add({ t: 'tube', ...p, s: r })
           else if (r < 0.82 && e.w > 6) {
             const t = r < 0.52 ? 'taxi' : r < 0.62 ? 'car' : r < 0.7 ? 'rickshaw' : r < 0.76 ? 'auto' : r < 0.79 ? 'scooter' : 'motorbike', o = side(e, s, sd, e.w / 2 - (t === 'scooter' || t === 'motorbike' ? 0.8 : 1.05)), way = e.oneway ? 1 : -sd
-            if (e.w > 8 || t === 'scooter' || t === 'motorbike' || t === 'rickshaw') this.parked.push({ t, x: o.x, z: o.z, ry: Math.atan2(p.dx * -way, p.dz * -way), s: R() })
+            if (e.w > 8 || t === 'scooter' || t === 'motorbike' || t === 'rickshaw') this.parked.push({ t: t === 'car' && this.parked.length % 2 ? 'nano' : t, x: o.x, z: o.z, ry: Math.atan2(p.dx * -way, p.dz * -way), s: R() })
           }
         }
         if (green && main) for (let s = a + 10; s < b - 34; s += 46) { const p = side(e, s, sd, back + 0.3), n = side(e, s + 36, sd, back + 0.3); add({ t: 'rail', ...p, s: 0, a: n.x - p.x, b: n.z - p.z }); const w = 0.12, l = Math.hypot(n.x - p.x, n.z - p.z), ux = -(n.z - p.z) / l * w, uz = (n.x - p.x) / l * w; c.addSolid(Float32Array.of(p.x - ux, p.z - uz, n.x - ux, n.z - uz, n.x + ux, n.z + uz, p.x + ux, p.z + uz)) }

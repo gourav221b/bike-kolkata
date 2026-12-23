@@ -38,7 +38,7 @@ Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenSt
 
 ## Models
 
-`public/models` holds the people, animals and vehicles in a compact format. `scripts/models` has the scripts that made them. Makers and licences are listed in `credits/assets.html` and on the credits page; keep that page if you publish the game, because the CC BY models require it.
+`public/models` holds the people, animals and vehicles in a compact format. `scripts/models` has the scripts that made them. The `.binz` files are gzipped, because hosts do not compress binary files in transit. Makers and licences are listed in `credits/assets.html` and on the credits page; keep that page if you publish the game, because the CC BY models require it.
 
 ## How it is put together
 
@@ -73,7 +73,7 @@ Inspired by [Ride a bike through New York](https://bikenyc.netlify.app/) by Anmo
 The code is under the MIT License (see `LICENSE`). These parts keep their own terms:
 
 - **Map data** in `data/osm-streets.json`, `data/buildings.json` and `public/data/city.json`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
-- **Auto-rickshaw, bus, motorbike and TVS Jupiter** in `public/models`: CC BY 4.0, so their makers must be credited.
+- **All the vehicles, the bhelpuri cart, the saree wearer and the man in a dhoti** in `public/models`: CC BY 4.0, so their makers must be credited.
 - **Voices** in `public/audio`: CC BY-SA 4.0.
 - **People, goats and dogs**: MIT, © Microsoft. **Leaves**: MIT, © Daniel Greenheck. **Bark**: CC0.
 

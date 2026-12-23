@@ -1,40 +1,19 @@
 // Turns downloaded models into the compact files the game loads.
 // Usage: node scripts/models/bake.mjs <Microsoft-Rocketbox folder> <folder of glTF vehicles>
 // See credits/assets.html for who made each model and its licence.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
-import { MeshoptSimplifier as MS } from 'meshoptimizer'
+import { half, mesh, save } from './pack.mjs'
 globalThis.self = globalThis
 globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, set src(_) {} }) }
 const THREE = await import('three'), { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js')
-await MS.ready; const warn = console.warn; console.warn = (...a) => { if (!String(a[0]).includes('No target node')) warn(...a) }
+const warn = console.warn; console.warn = (...a) => { if (!String(a[0]).includes('No target node')) warn(...a) }
 const only = process.env.ONLY // bake just this vehicle, without the Rocketbox folder
 const [rb, gltf] = process.argv.slice(2), out = 'public/models/'
 mkdirSync(out, { recursive: true })
 const fbx = (p) => { const b = readFileSync(p); return new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), '') }
 
-/** Header length, JSON header, then each array aligned to four bytes. */
-function save(name, head, arrays) {
-  let at = 0; const parts = []
-  head.arrays = Object.fromEntries(Object.entries(arrays).map(([k, a]) => { const o = [a.constructor.name, at, a.length]; parts.push([at, a]); at = (at + a.byteLength + 3) & ~3; return [k, o] }))
-  const h = Buffer.from(JSON.stringify(head)), start = (4 + h.length + 3) & ~3, buf = Buffer.alloc(start + at); buf.writeUInt32LE(h.length, 0); h.copy(buf, 4)
-  for (const [o, a] of parts) Buffer.from(a.buffer, a.byteOffset, a.byteLength).copy(buf, start + o)
-  writeFileSync(out + name + '.bin', buf); console.log(name, `${(buf.length / 1024).toFixed(0)} KB`, head.verts, 'verts', head.lods.map((l) => l[1] / 3 | 0).join(' / '), 'triangles')
-}
-/** Weld, make lighter versions, and drop vertices nothing uses. */
-function mesh(v, targets, error = 0.02) {
-  const map = new Map(), idx = new Uint32Array(v.n), keep = []
-  for (let i = 0; i < v.n; i++) { const k = [v.pos(i).map((q) => Math.round(q * 4000)), v.uv(i).map((q) => Math.round(q * 4096)), v.nor(i).map((q) => Math.round(q * 6)), v.tag?.(i)].join(); let j = map.get(k); if (j === undefined) { map.set(k, (j = keep.length)); keep.push(i) } idx[i] = j }
-  const P = new Float32Array(keep.flatMap((i) => v.pos(i))), A = new Float32Array(keep.flatMap((i) => [...v.nor(i), ...v.uv(i)]))
-  const lods = targets.map((t) => { const n = Math.min(idx.length, Math.floor((t <= 1 ? idx.length * t : t) / 3) * 3); if (n >= idx.length) return idx; const s = MS.simplifyWithAttributes(idx, P, 3, A, 5, [0.25, 0.25, 0.25, 0.6, 0.6], null, n, error, [])[0]; return s.length < n * 1.6 ? s : MS.simplifySloppy(idx, P, 3, null, n, 0.3)[0] })
-  const used = new Map(), order = [], index = new Uint32Array(lods.reduce((s, l) => s + l.length, 0)); let o = 0
-  for (const l of lods) for (const i of l) { let j = used.get(i); if (j === undefined) { used.set(i, (j = order.length)); order.push(keep[i]) } index[o++] = j }
-  let s = 0; const ranges = lods.map((l) => { const r = [s, l.length]; s += l.length; return r })
-  const pos = new Int16Array(order.length * 4), nor = new Int8Array(order.length * 4), uv = new Uint16Array(order.length * 2)
-  order.forEach((i, k) => { v.pos(i).forEach((q, c) => { pos[k * 4 + c] = Math.round(q * 2000) }); v.nor(i).forEach((q, c) => { nor[k * 4 + c] = Math.round(q * 127) }); v.uv(i).forEach((q, c) => { uv[k * 2 + c] = Math.round(Math.max(0, Math.min(1, q)) * 65535) }) })
-  return { order, ranges, arrays: { pos, nor, uv, index: order.length < 65536 ? Uint16Array.from(index) : index } }
-}
 const fract = (v) => (v > 1.0001 || v < -0.0001 ? v - Math.floor(v) : v)
 // Where each texture sits on a person's sheet: body, head, then hair and lashes.
 const RECT = { body: [0, 0, 2 / 3, 1], head: [2 / 3, 0, 1 / 3, 0.5], opacity: [2 / 3, 0.5, 1 / 3, 0.5] }
@@ -69,7 +48,6 @@ for (const who of only ? [] : PEOPLE) {
   }
   save(who.toLowerCase(), { verts: m.order.length, lods: m.ranges, bones: bones.length, frames: total, clips: info }, { ...m.arrays, si, sw, pose: half(pose) })
 }
-function half(f) { return Uint16Array.from(f, (x) => THREE.DataUtils.toHalfFloat(x)) }
 
 for (const [who, t] of only ? [] : [['Goat_Brown_01', [1, 0.3]], ['Dog_GermanShepard_01', [1, 0.3]]]) {
   const root = fbx(`${rb}/Assets/Animals/${who}/Export/${who}.fbx`); let sk; root.traverse((o) => { if (o.isSkinnedMesh) sk = o }); root.updateMatrixWorld(true); const at = sk.geometry.attributes, p = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(sk.matrixWorld)

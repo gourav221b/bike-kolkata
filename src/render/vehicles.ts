@@ -33,7 +33,6 @@ class Skin {
   tex() { const t = new THREE.CanvasTexture(this.c.canvas); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t }
 }
 const rr = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, col: string) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill() }
-const poly = (c: CanvasRenderingContext2D, p: number[][], col: string) => { c.fillStyle = col; c.beginPath(); p.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill() }
 
 function loft(m: Mesher, d: Dim, st: St[], seg = 28) {
   const ring = (s: St) => Array.from({ length: seg }, (_, i) => {
@@ -67,28 +66,6 @@ function wheels(m: Mesher, r: number, x: number, zs: number[], hub = '#c9cdce', 
 const lampPair = (m: Mesher, x: number, y: number, z: number, r: number) => { for (const s of [-1, 1]) { m.push(x * s, y, z); m.rot('x', Math.PI / 2); m.color('#d5d8d8').lathe([[r * 1.25, -0.08], [r * 1.25, 0], [r, 0.03]], 14); m.color('#fff6dc'); m.glow = 6; m.lathe([[r, 0.02], [r * 0.6, 0.05], [0, 0.06]], 14); m.glow = 0; m.pop() } }
 const tails = (m: Mesher, x: number, y: number, z: number, w = 0.12, h = 0.16) => { m.color('#b3140f'); m.glow = 3; for (const s of [-1, 1]) m.box(w, h, 0.05, x * s, y, z); m.glow = 0 }
 
-function sedan(taxi: boolean) {
-  const d = { len: 4.32, w: 1.68, h: 1.6 }, body = taxi ? '#f5b400' : '#f2f2ee', s = new Skin(d, body), m = new Mesher(), glass = '#141c20'
-  s.side((c, text) => {
-    // Glasshouse, with the pillars left in body colour.
-    poly(c, [[1.52, 0.98], [1.86, 1.46], [2.27, 1.49], [2.27, 0.98]], glass); poly(c, [[2.34, 0.98], [2.34, 1.49], [2.8, 1.46], [3.02, 1.3], [3.1, 0.98]], glass); c.fillStyle = body; c.fillRect(1.78, 0.98, 0.03, 0.42)
-    c.strokeStyle = '#0006'; c.lineWidth = 0.014; for (const x of [1.42, 2.3, 3.0]) { c.beginPath(); c.moveTo(x, 0.34); c.lineTo(x, 0.98); c.stroke() } c.beginPath(); c.moveTo(1.42, 0.36); c.lineTo(3.0, 0.36); c.stroke()
-    c.fillStyle = '#cfd3d2'; c.fillRect(0.3, 0.8, 3.7, 0.018); c.fillRect(2.08, 0.86, 0.16, 0.026); c.fillRect(2.8, 0.86, 0.16, 0.026)
-    if (taxi) { c.fillStyle = '#1b4f9c'; c.fillRect(0, 0.56, 4.4, 0.1); text('TAXI', 1.86, 0.745, 0.13, '#1a1a1a'); text('ট্যাক্সি', 2.65, 0.745, 0.13, '#1a1a1a') }
-    for (const x of [0.86, 3.4]) { c.fillStyle = '#0c0c0d'; c.beginPath(); c.arc(x, 0.32, 0.375, 0, 7); c.fill() } c.fillStyle = '#26221d66'; c.fillRect(0, 0.2, 4.4, 0.14)
-  })
-  s.end('F', (c, text) => { rr(c, -0.6, 1.02, 1.2, 0.46, 0.09, glass); rr(c, -0.42, 0.42, 0.84, 0.28, 0.08, '#c9cdcc'); c.fillStyle = '#1a1c1d'; for (let i = 0; i < 9; i++) c.fillRect(-0.36 + i * 0.082, 0.45, 0.05, 0.22); text(taxi ? 'WB 04' : 'WB 02', 0, 0.33, 0.09, '#111') })
-  s.end('B', (c, text) => { rr(c, -0.55, 1.0, 1.1, 0.4, 0.12, glass); rr(c, -0.26, 0.5, 0.52, 0.13, 0.01, taxi ? '#fff7d0' : '#fff'); text('WB 04 F', 0, 0.565, 0.1, '#111'); if (taxi) text('TAXI', 0, 0.76, 0.1, '#1a1a1a') })
-  s.top((c) => { c.fillStyle = '#0003'; c.fillRect(0.5, -0.012, 0.85, 0.024) })
-  loft(m, d, [{ z: -2.14, hw: 0.6, y0: 0.42, y1: 0.7 }, { z: -2.08, hw: 0.7, y0: 0.32, y1: 0.8 }, { z: -1.85, hw: 0.77, y0: 0.27, y1: 0.93 }, { z: -1.2, hw: 0.82, y0: 0.25, y1: 1.0 }, { z: 0.7, hw: 0.83, y0: 0.25, y1: 1.0 }, { z: 1.3, hw: 0.82, y0: 0.26, y1: 0.97, n: 3.4 }, { z: 1.8, hw: 0.79, y0: 0.3, y1: 0.9, n: 3 }, { z: 2.06, hw: 0.72, y0: 0.36, y1: 0.78, n: 3 }, { z: 2.13, hw: 0.6, y0: 0.42, y1: 0.7, n: 3 }])
-  loft(m, d, [{ z: -1.2, hw: 0.6, y0: 0.8, y1: 1.02, top: 0.9 }, { z: -0.95, hw: 0.73, y0: 0.8, y1: 1.34, top: 0.84 }, { z: -0.6, hw: 0.77, y0: 0.8, y1: 1.52, top: 0.8 }, { z: -0.1, hw: 0.78, y0: 0.8, y1: 1.59, top: 0.79 }, { z: 0.25, hw: 0.77, y0: 0.8, y1: 1.54, top: 0.8 }, { z: 0.48, hw: 0.74, y0: 0.8, y1: 1.32, top: 0.84 }, { z: 0.78, hw: 0.64, y0: 0.8, y1: 1.0, top: 0.92 }])
-  // Bulbous hood and wings, the shape everybody here grew up with.
-  m.push(0, 0.86, 1.3); m.color('#ffffff'); m.pop(); lampPair(m, 0.56, 0.68, 2.07, 0.095)
-  m.color('#d3d6d5'); m.tube([[-0.8, 0.36, 1.95], [-0.68, 0.36, 2.2], [0.68, 0.36, 2.2], [0.8, 0.36, 1.95]], 0.05, 8); m.tube([[-0.8, 0.4, -1.95], [-0.68, 0.4, -2.2], [0.68, 0.4, -2.2], [0.8, 0.4, -1.95]], 0.05, 8); for (const x of [-0.35, 0.35]) m.box(0.06, 0.16, 0.06, x, 0.3, 2.23)
-  tails(m, 0.66, 0.6, -2.09); wheels(m, 0.32, 0.72, [1.3, -1.24]); m.color('#22262a').box(0.03, 0.09, 0.14, 0.9, 1.0, 0.62).box(0.03, 0.09, 0.14, -0.9, 1.0, 0.62)
-  if (taxi) { m.color('#fff8dc'); m.glow = 2.5; m.box(0.42, 0.13, 0.14, 0, 1.58, 0.05); m.glow = 0 }
-  return { geo: m.build(), tex: s.tex(), len: 4.4 }
-}
 function tram() {
   const d = { len: 8.6, w: 2.1, h: 3.1 }, s = new Skin(d, '#f1efe4'), m = new Mesher()
   s.side((c, text) => { c.fillStyle = '#23559f'; c.fillRect(0, 0, 9, 1.42); c.fillStyle = '#e9b51e'; c.fillRect(0, 1.4, 9, 0.06); c.fillRect(0, 0.62, 9, 0.04); for (let i = 0; i < 8; i++) { rr(c, 0.92 + i * 0.87, 1.56, 0.74, 0.8, 0.05, '#1a262c'); c.fillStyle = '#d8d3c1'; c.fillRect(0.92 + i * 0.87, 1.98, 0.74, 0.035) } for (const x of [0.12, 7.66]) rr(c, x, 0.4, 0.72, 2.0, 0.03, '#12181b'); text('কলিকাতা ট্রামওয়েজ', 4.3, 1.06, 0.34, '#f6e7b0', HAND, 5); text('ধর্মতলা – ময়দান', 4.3, 2.58, 0.2, '#23559f', BN, 4) })
@@ -109,18 +86,24 @@ function scooter() {
   return { geo: m.build(), tex: null, len: 1.8 }
 }
 
-export type VType = 'taxi' | 'car' | 'bus' | 'auto' | 'tram' | 'rickshaw' | 'scooter' | 'motorbike'
-export const VLEN: Record<VType, number> = { taxi: 4.4, car: 4.4, bus: 11.2, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8, motorbike: 2.1 }
+export type VType = 'taxi' | 'car' | 'nano' | 'lorry' | 'bus' | 'auto' | 'tram' | 'rickshaw' | 'cyclerick' | 'scooter' | 'motorbike' | 'cart'
+export const VLEN: Record<VType, number> = { taxi: 4.3, car: 3.9, nano: 3.1, lorry: 8.4, cyclerick: 2.65, cart: 1.55, bus: 11.2, auto: 2.8, tram: 17.6, rickshaw: 2.6, scooter: 1.8, motorbike: 2.1 }
 export interface Look { lods: THREE.BufferGeometry[]; mat: THREE.Material; depth?: THREE.Material; lamps?: THREE.BufferGeometry }
+/** The bicycle you ride, seen from outside. */
+export function roadster(models: Models): Look { const { m, depth } = packedMaterial(models.tex.bicycle, { roughness: 0.4, metalness: 0.2, vertexColors: true, envMapIntensity: 1.2, side: THREE.DoubleSide }); return { lods: models.m.bicycle.lods, mat: m, depth } }
 /** The scooter you ride. */
 export function jupiter(models: Models): Look { const { m, depth } = packedMaterial(models.tex.jupiter, { roughness: 0.55, metalness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide }), q = new Mesher(); q.glow = 6; q.color('#fff2cf').ball(0.07, 0.05, 0.03, 0, 0.98, 0.62, 8, 5); q.color('#c01a10').ball(0.09, 0.04, 0.03, 0, 0.62, -0.9, 8, 5); return { lods: models.m.jupiter.lods, mat: m, depth, lamps: q.build() } }
 export function vehicleModels(models: Models) {
-  const make = { taxi: () => sedan(true), car: () => sedan(false), tram, rickshaw, scooter }
+  const make = { tram, rickshaw, scooter }
   const out = Object.fromEntries(Object.entries(make).map(([k, f]) => { const o = f(); return [k, { lods: [o.geo], mat: solidMaterial(o.tex, { roughness: 0.34, metalness: 0.08, envMapIntensity: 1.1, side: k === 'rickshaw' ? THREE.DoubleSide : THREE.FrontSide }) }] })) as unknown as Record<VType, Look>
   // Head and tail lamps for the downloaded models: [x, y, z front, z back, size].
-  for (const [k, l] of [['auto', [[0.3, 0.72, 1.3, -1.32, 0.07], [-0.3, 0.72, 1.3, -1.32, 0.07]]], ['bus', [[0.9, 0.75, 5.5, -5.56, 0.12], [-0.9, 0.75, 5.5, -5.56, 0.12]]], ['motorbike', [[0, 0.82, 0.78, -0.95, 0.07]]]] as [VType, number[][]][]) {
-    const m = models.m[k], { m: mat, depth } = packedMaterial(m.map ?? null, { roughness: 0.42, metalness: k === 'motorbike' ? 0.35 : 0.05, vertexColors: k === 'motorbike', envMapIntensity: 1.1, side: k === 'bus' ? THREE.DoubleSide : THREE.FrontSide }), q = new Mesher(); q.glow = 6
-    for (const [x, y, f, b, r] of l) { q.color('#fff2cf').ball(r, r, 0.03, x, y, f, 8, 5); q.color('#c01a10').ball(r, r * 0.8, 0.03, x, y, b, 8, 5) } out[k] = { lods: m.lods, mat, depth, lamps: q.build() }
+  for (const [k, file, l, two] of [
+    ['auto', 'auto', [[0.3, 0.72, 1.3, -1.32, 0.07], [-0.3, 0.72, 1.3, -1.32, 0.07]]], ['bus', 'bus', [[0.9, 0.75, 5.5, -5.56, 0.12], [-0.9, 0.75, 5.5, -5.56, 0.12]], true], ['motorbike', 'motorbike', [[0, 0.82, 0.78, -0.95, 0.07]]],
+    ['taxi', 'ambassador', [[0.62, 0.72, 2.02, -2.1, 0.08], [-0.62, 0.72, 2.02, -2.1, 0.08]]], ['car', 'swift', [[0.62, 0.72, 1.78, -1.86, 0.08], [-0.62, 0.72, 1.78, -1.86, 0.08]]], ['nano', 'nano', [[0.55, 0.72, 1.36, -1.5, 0.08], [-0.55, 0.72, 1.36, -1.5, 0.08]]],
+    ['lorry', 'lorry', [[0.95, 0.95, 4.16, -3.9, 0.11], [-0.95, 0.95, 4.16, -3.9, 0.11]], true], ['cyclerick', 'cyclerick', [], true], ['cart', 'cart', [], true],
+  ] as [VType, string, number[][], boolean?][]) {
+    const m = models.m[file], painted = !['auto', 'bus'].includes(k), { m: mat, depth } = packedMaterial(m.map ?? null, { roughness: k === 'taxi' || k === 'car' || k === 'nano' ? 0.3 : 0.5, metalness: k === 'motorbike' ? 0.35 : 0.05, vertexColors: painted, envMapIntensity: 1.1, side: two ? THREE.DoubleSide : THREE.FrontSide }), q = new Mesher(); q.glow = 6
+    for (const [x, y, f, b, r] of l) { q.color('#fff2cf').ball(r, r, 0.03, x, y, f, 8, 5); q.color('#c01a10').ball(r, r * 0.8, 0.03, x, y, b, 8, 5) } out[k] = { lods: m.lods, mat, depth, lamps: l.length ? q.build() : undefined }
   }
   return out
 }
@@ -136,4 +119,6 @@ export class Fleet {
   end() { for (const s of this.sets) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } if (this.lamps) { this.lamps.count = this.k; this.lamps.visible = this.k > 0 && U.night.value > 0.05; this.lamps.instanceMatrix.needsUpdate = true } }
 }
 export const PAINTS = ['#ffffff', '#c9ccce', '#8b1a1a', '#26364f', '#d9d2c0', '#3c4042', '#6d7f8c', '#f4f4f0']
+/** A vehicle's colour, picked by its number. */
+export const paintOf = (t: VType, s: number) => t === 'motorbike' ? BIKES[Math.floor(s * 5)] : t === 'car' || t === 'nano' || t === 'scooter' ? PAINTS[Math.floor(s * PAINTS.length)] : '#ffffff'
 export const BIKES = ['#ffffff', '#ff8a7a', '#9fc0ff', '#ffffff', '#c9c9c9']

@@ -25,7 +25,7 @@ export class Things {
       else if (p.t === 'rail') { const l = Math.hypot(p.a!, p.b!); along(p.x + p.a! / 2, p.z + p.b! / 2, Math.atan2(p.a!, p.b!), l / 2, 0.12, Infinity, 'metal') }
     }
     for (const t of trees.list) this.add({ x: t.x, z: t.z, r: TRUNK[t.k] * t.s, m: Infinity, s: 'wood', at: -9 })
-    for (const p of tiles.parked) { const big = p.t === 'taxi' || p.t === 'car', w = big ? 0.8 : p.t === 'auto' ? 0.62 : p.t === 'rickshaw' ? 0.55 : 0.3; along(p.x, p.z, p.ry, VLEN[p.t] / 2, w, big ? 1100 : p.t === 'auto' ? 340 : p.t === 'rickshaw' ? 95 : 125, 'car') }
+    for (const p of tiles.parked) { if (p.t === 'cart') { along(p.x, p.z, p.ry + Math.PI / 2, 1.05, 0.72, 160, 'stall'); continue } const big = p.t === 'taxi' || p.t === 'car' || p.t === 'nano', w = big ? 0.8 : p.t === 'auto' ? 0.62 : p.t === 'rickshaw' ? 0.55 : 0.3; along(p.x, p.z, p.ry, VLEN[p.t] / 2, w, big ? 1100 : p.t === 'auto' ? 340 : p.t === 'rickshaw' ? 95 : 125, 'car') }
   }
   private add(t: Thing) { const k = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`; const l = this.grid.get(k); if (l) l.push(t); else this.grid.set(k, [t]) }
   /** Is anything standing within r metres of here? */
