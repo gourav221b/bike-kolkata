@@ -1,6 +1,6 @@
 # Kolkata by bicycle
 
-A first-person ride through Kolkata, in the browser, on a black roadster or a TVS Jupiter. Start in Park Street, at Victoria Memorial, up on the Maa flyover, or out in Sector V, New Town or Eco Park. It is one map, so you can ride from any of them to any other.
+A first-person ride through Kolkata, in the browser, on a black roadster or one of four scooters: a TVS Jupiter, a Yamaha Vino, a Vespa LX 125 or an Ola electric. Start in Park Street, at Victoria Memorial, up on the Maa flyover, or out in Sector V, New Town or Eco Park. It is one map, so you can ride from any of them to any other.
 
 ![Riding down Park Street](public/share.jpg)
 
@@ -64,12 +64,30 @@ Buildings, signs, taxis, trams, landmarks and sound are built in code when the p
 
 ## Parcels, petrol and money
 
-The rules live in `src/sim/errands.ts`, with no drawing code. Stop in a red ring to take a parcel, follow the blue line, and stop in the yellow ring to be paid. Good deliveries in a row raise the tip; falls and lateness cut the pay; knocking someone down costs up to ₹50 for the doctor. The Jupiter burns petrol, so stop at a pump to refill. If you are broke, the first litre is free. Money and petrol are kept in the browser. The seven pumps, their name and the price are invented: change `PUMPS` and `PRICE` to suit. `scripts/errand.mjs` plays and photographs a run.
+The rules live in `src/sim/errands.ts`, with no drawing code. Stop in a red ring to take a parcel, follow the blue line, and stop in the yellow ring to be paid. Good deliveries in a row raise the tip; falls and lateness cut the pay; knocking someone down costs up to ₹50 for the doctor. Three of the scooters burn petrol and the Ola uses its battery; pumps sell both. If you are broke, the first litre is free. Money, petrol and charge are kept in the browser. The pumps, their name and the price are invented: change `PUMPS` and `PRICE` to suit. `scripts/errand.mjs` plays and photographs a run.
+
+## What you ride
+
+Press V, or use the button on the title screen, to choose. `KINDS` in `src/core/bike.ts` holds how each one rides and what it is good at, and `src/ui/garage.ts` puts that into words. A scooter's model is only downloaded when somebody picks it.
+
+| | Good at | Weak at |
+|---|---|---|
+| Cycle | Free to run, and can stop for food | Slow, and sprinting tires you |
+| TVS Jupiter | Parcels pay 25% more, and survive one knock | |
+| Yamaha Vino | Half the petrol, tight turns, and the police give up at 48 m instead of 80 | Lowest top speed of the scooters |
+| Vespa LX 125 | Passengers pay 50% more and frighten half as easily | Slow to pull away |
+| Ola electric | Fastest, faster than the police, and cheap to charge | Nobody hears it coming |
+
+To add one, put its unzipped glTF through `scripts/models/rides.mjs`, measure its seat for `SEATS` in `scripts/models/poses.mjs`, add it to `KINDS`, and take its picture with `scripts/portraits.mjs`. `scripts/models/vespa.py` tidies the scanned Vespa first. `scripts/rides.mjs` photographs all of this.
+
+## The horn
+
+Hold Space and the horn sounds until you let go. Anyone in front within 24 m runs to the side (12 m for the bicycle bell), people standing close step back, others turn to look, goats and dogs scatter, and cars going your way pull over. The sounds are made in `src/audio.ts`, and the reactions are in `src/sim/traffic.ts`.
 
 ## Police, passengers, food and special days
 
-- **Police** (`src/sim/patrol.ts`): about half the signals have a constable. Jump a red light or ride the wrong way near one and you are chased along your own trail. Stop and you are fined; say sorry and the fine may fall or rise; get far enough ahead and they give up.
-- **Passengers** (`src/sim/errands.ts`): on the Jupiter, stop in a light blue ring. They call out the turns, and hard braking, bumps and speed cut the pay.
+- **Police** (`src/sim/patrol.ts`): about half the signals have a constable directing traffic, with his motorbike beside him. Jump a red light, ride the wrong way or knock someone down within sight of one and he whistles, gets on, and comes after you along the road and then your own trail. A panel shows how far back he is and whether he is gaining, with a mirror above it on computers, and the siren gets louder as he nears. Let him stay within 7 m for about three seconds, or stop, and you are fined; say sorry and the fine may fall or rise. Get 80 m ahead, or last 50 seconds, and he gives up.
+- **Passengers** (`src/sim/errands.ts`): on any scooter, stop in a light blue ring. They call out the turns, and hard braking, bumps and speed cut the pay.
 - **Energy**: sprinting on the cycle tires you. Stop at a tea stall or food cart to eat.
 - **Special days** (`src/sim/days.ts`, `src/render/festive.ts`): Durga Puja, monsoon and match day, each with its own traffic, crowds, sounds and pay.
 

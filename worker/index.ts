@@ -1,5 +1,7 @@
 // The race scoreboard. Everything else on the site is a static file.
 // Each day has its own small database (a Durable Object), which deletes itself a few days later.
+import { QUICKEST, SLOWEST } from './limits'
+
 interface Sql { exec(q: string, ...v: unknown[]): { toArray(): Record<string, unknown>[] } }
 interface State { storage: { sql: Sql; setAlarm(t: number): Promise<void>; getAlarm(): Promise<number | null>; deleteAll(): Promise<void> } }
 interface Env { BOARD: { idFromName(n: string): unknown; get(id: unknown): { fetch(r: Request): Promise<Response> } }; ASSETS: { fetch(r: Request): Promise<Response> } }
@@ -7,8 +9,6 @@ interface Env { BOARD: { idFromName(n: string): unknown; get(id: unknown): { fet
 const HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" }
 const say = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: HEAD })
 const dayAt = (t: number) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10)
-/** The quickest a course could be ridden flat out, in milliseconds, and the slowest worth keeping. */
-const QUICKEST: Record<string, number> = { cycle: 105_000, jupiter: 60_000 }, SLOWEST = 3_600_000
 const NAME = /^[\p{L}\p{M}\p{N} ._-]{1,16}$/u, ID = /^[0-9a-f-]{36}$/
 
 export default {
@@ -31,7 +31,7 @@ export class Board {
   private sql: Sql; private lately = new Map<string, number[]>() // recent senders, kept in memory only
   constructor(private state: State) { this.sql = state.storage.sql; this.table() }
   private table() { this.sql.exec('CREATE TABLE IF NOT EXISTS scores (id TEXT, kind TEXT, name TEXT, ms INTEGER, at INTEGER, PRIMARY KEY (id, kind))') }
-  private top() { return Object.fromEntries(['cycle', 'jupiter'].map((k) => [k, this.sql.exec('SELECT name, ms FROM scores WHERE kind = ? ORDER BY ms, at LIMIT 10', k).toArray()])) }
+  private top() { return Object.fromEntries(Object.keys(QUICKEST).map((k) => [k, this.sql.exec('SELECT name, ms FROM scores WHERE kind = ? ORDER BY ms, at LIMIT 10', k).toArray()])) }
   async fetch(req: Request): Promise<Response> {
     if (req.method === 'GET') return say(this.top())
     const { kind, id, name, ms, from } = (await req.json()) as { kind: string; id: string; name: string; ms: number; from: string }, now = Date.now()

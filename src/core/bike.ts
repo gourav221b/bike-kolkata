@@ -1,12 +1,25 @@
 import type { City } from './city'
 
 export interface BikeInput { pedal: number; brake: number; steer: number; sprint: boolean }
-export type KindId = 'cycle' | 'jupiter'
-export interface Kind { id: KindId; name: string; mass: number; top: number; fast: number; pull: number; hard: number; brake: number; base: number; lock: number; nimble: number; front: number; back: number; grass: number; upset: number }
+export type KindId = 'cycle' | 'jupiter' | 'vino' | 'vespa' | 'ola'
+export interface Kind {
+  id: KindId; name: string; mass: number; top: number; fast: number; pull: number; hard: number; brake: number; base: number; lock: number; nimble: number; front: number; back: number; grass: number; upset: number
+  power: 'legs' | 'petrol' | 'battery'
+  /** Petrol or charge used, against the usual. */ thirst: number
+  /** What parcels and passengers pay, against the usual. */ parcels: number; fares: number
+  /** The first knock does not hurt the parcel. */ padded: boolean
+  /** How easily passengers are frightened, against the usual. */ jumpy: number
+  /** How far behind the police must fall before they give up, against the usual. */ trail: number
+  /** People cannot hear it coming. */ quiet: boolean
+}
+const SCOOTER = { power: 'petrol', thirst: 1, parcels: 1, fares: 1, padded: false, jumpy: 1, trail: 1, quiet: false } as const
 /** Mass includes the rider. top and fast are m/s; upset is the sudden change of speed, in m/s, that throws you off. */
 export const KINDS: Record<KindId, Kind> = {
-  cycle: { id: 'cycle', name: 'Cycle', mass: 88, top: 7.2, fast: 11, pull: 3, hard: 4.2, brake: 6.5, base: 1.12, lock: 0.62, nimble: 5.5, front: 0.78, back: 0.6, grass: 0.72, upset: 4.3 },
-  jupiter: { id: 'jupiter', name: 'TVS Jupiter', mass: 180, top: 12.5, fast: 19.5, pull: 3.4, hard: 4.4, brake: 7.6, base: 1.28, lock: 0.6, nimble: 4.6, front: 0.72, back: 0.68, grass: 0.5, upset: 5 },
+  cycle: { ...SCOOTER, id: 'cycle', name: 'Cycle', mass: 88, top: 7.2, fast: 11, pull: 3, hard: 4.2, brake: 6.5, base: 1.12, lock: 0.62, nimble: 5.5, front: 0.78, back: 0.6, grass: 0.72, upset: 4.3, power: 'legs', quiet: true },
+  jupiter: { ...SCOOTER, id: 'jupiter', name: 'TVS Jupiter', mass: 180, top: 12.5, fast: 19.5, pull: 3.4, hard: 4.4, brake: 7.6, base: 1.28, lock: 0.6, nimble: 4.6, front: 0.72, back: 0.68, grass: 0.5, upset: 5, parcels: 1.25, padded: true },
+  vino: { ...SCOOTER, id: 'vino', name: 'Yamaha Vino', mass: 152, top: 11.5, fast: 17, pull: 3.7, hard: 4.7, brake: 8.4, base: 1.16, lock: 0.7, nimble: 6.4, front: 0.66, back: 0.6, grass: 0.5, upset: 4.7, thirst: 0.5, trail: 0.6 },
+  vespa: { ...SCOOTER, id: 'vespa', name: 'Vespa LX 125', mass: 192, top: 12.5, fast: 20, pull: 3.1, hard: 4.1, brake: 7.6, base: 1.27, lock: 0.6, nimble: 4.7, front: 0.7, back: 0.66, grass: 0.48, upset: 5.1, fares: 1.5, jumpy: 0.5 },
+  ola: { ...SCOOTER, id: 'ola', name: 'Ola electric', mass: 205, top: 14, fast: 24, pull: 4.7, hard: 6.6, brake: 8.4, base: 1.34, lock: 0.57, nimble: 4.6, front: 0.74, back: 0.7, grass: 0.46, upset: 5.2, power: 'battery', quiet: true },
 }
 const FALL = 0.42, LIE = 1.5, RISE = 0.75
 

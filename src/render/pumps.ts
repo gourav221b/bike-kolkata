@@ -29,6 +29,8 @@ export function stations(city: City, price: number) {
     }
     m.color('#efe7d2').box(5.4, 3.1, 2.6, 6.6, 0.13, -4.5); m.color('#b3241a').box(5.7, 0.28, 2.9, 6.6, 3.23, -4.5); m.color('#2a3f4c').box(2.6, 1.25, 0.04, 5.7, 1.1, -3.19); m.color('#5b3c26').box(0.95, 2.1, 0.05, 8.2, 0.13, -3.19); solid(6.6, -4.5, 5.4, 2.6)
     m.color('#8d9194').box(0.22, 4.4, 0.22, -9.6, 0.13, 5).box(0.22, 4.4, 0.22, -7.9, 0.13, 5); m.color('#15375f').box(2.2, 2.2, 0.16, -8.75, 2.5, 5); solid(-8.75, 5, 2, 0.3); m.color('#ffffff'); m.glow = 0.8; for (const f of [1, -1]) { m.push(-8.75, 2.5, 5, f > 0 ? 0 : Math.PI); m.quad([-1.06, 0.04, 0.09], [1.06, 0.04, 0.09], [1.06, 2.16, 0.09], [-1.06, 2.16, 0.09], BOARD); m.pop() } m.glow = 0
+    // The charging post, for the electric scooter
+    m.color('#f3f1e8').box(0.62, 1.5, 0.36, 9.7, 0.13, -0.6); m.color('#17803f').box(0.64, 0.34, 0.38, 9.7, 1.63, -0.6).box(0.64, 0.1, 0.38, 9.7, 0.13, -0.6); m.color('#101512').box(0.36, 0.26, 0.01, 9.7, 1.2, -0.415); m.color('#5dffa0'); m.glow = 2.4; for (let k = 0; k < 4; k++) m.box(0.05, 0.05 + k * 0.035, 0.01, 9.59 + k * 0.075, 1.24, -0.408); m.box(0.4, 0.05, 0.01, 9.7, 1.78, -0.405); m.glow = 0; m.color('#1b1b1b').tube([[9.98, 1.1, -0.5], [10.2, 0.45, -0.3], [10.12, 0.3, -0.1], [10.02, 0.75, -0.36]], 0.022, 5, false); solid(9.7, -0.6, 0.6, 0.4)
     m.color('#c0392b'); for (let k = 0; k < 4; k++) m.lathe([[0.15, 0], [0.12, 0.28], [0.12, 0.3]], 8, 2.6 + k * 0.42, 0.13, -4.3) // sand buckets
     m.pop(); const uv = m.uv; for (let i = 0; i < uv.length; i += 2) if (!uv[i] && !uv[i + 1]) { uv[i] = plain[0]; uv[i + 1] = plain[1] }
     const o = new THREE.Mesh(m.build(), mat); o.castShadow = o.receiveShadow = true; g.add(o)

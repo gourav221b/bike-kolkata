@@ -59,6 +59,7 @@ export class Caps {
   mesh: THREE.InstancedMesh; private o = new THREE.Object3D(); private n = 0
   constructor(solid: THREE.Material) { const m = new Mesher(); m.color('#f6f5ef').lathe([[0.1, 0], [0.108, 0.05], [0.15, 0.1], [0.145, 0.125], [0, 0.14]], 18); m.color('#b3202c').lathe([[0.111, 0.005], [0.114, 0.045]], 18); m.color('#17181a').box(0.17, 0.012, 0.1, 0, 0.004, 0.13); m.color('#e0b23c').ball(0.02, 0.024, 0.01, 0, 0.075, 0.13, 8, 5); this.mesh = new THREE.InstancedMesh(m.build(), solid, 24); this.mesh.frustumCulled = false; this.mesh.castShadow = true }
   begin() { this.n = 0 }
-  add(x: number, y: number, z: number, ry: number) { if (this.n >= 24) return; this.o.position.set(x, y, z); this.o.rotation.y = ry; this.o.updateMatrix(); this.mesh.setMatrixAt(this.n++, this.o.matrix) }
+  /** Puts a cap on a head, given where the head has moved to from standing at rest. */
+  add(head: THREE.Matrix4) { if (this.n >= 24) return; this.o.position.set(0, 1.72, 0.005); this.o.updateMatrix(); this.mesh.setMatrixAt(this.n++, this.o.matrix.premultiply(head)) }
   end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true }
 }

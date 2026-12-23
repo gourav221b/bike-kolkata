@@ -1,8 +1,8 @@
 import type { City, Edge } from '../core/city'
 
 interface P { x: number; z: number }
-/** What to draw on top of the streets: where parcels wait, where you are going and how to get there, and where petrol is. */
-export interface Marks { shops: P[]; to: P | null; way: number[]; pumps: P[]; fares: P[]; pin: P | null }
+/** What to draw on top of the streets: where parcels wait, where you are going and how to get there, where petrol is, and whoever is chasing you. */
+export interface Marks { shops: P[]; to: P | null; way: number[]; pumps: P[]; fares: P[]; pin: P | null; police?: P | null }
 
 const INK = { road: '#fdfcf4', main: '#ffd34d', edge: '#b9a986', green: '#5f9166', water: '#7fb0cf', block: '#d9cdb2', tram: '#c4281c', deck: '#8a5a12', metro: '#8d7bb0' }
 const MAIN = /motorway|trunk|primary|secondary/
@@ -30,6 +30,7 @@ export class StreetMap {
     for (const [i, p] of m.shops.entries()) badge((i ? at : seen)(p.x, p.z), '#c4281c', () => { g.lineWidth = r * 0.2; g.strokeRect(-r * 0.52, -r * 0.3, r * 1.04, r * 0.8); g.beginPath(); g.moveTo(-r * 0.52, -r * 0.3); g.lineTo(0, r * 0.1); g.lineTo(r * 0.52, -r * 0.3); g.stroke() })
     for (const p of m.fares) badge(at(p.x, p.z), '#2f74d8', () => { g.beginPath(); g.arc(0, -r * 0.36, r * 0.27, 0, 7); g.fill(); g.beginPath(); g.moveTo(-r * 0.5, r * 0.66); g.bezierCurveTo(-r * 0.5, -r * 0.05, r * 0.5, -r * 0.05, r * 0.5, r * 0.66); g.fill() })
     if (m.to) badge(seen(m.to.x, m.to.z), '#d98e00', () => { g.fillRect(-r * 0.45, -r * 0.65, r * 0.18, r * 1.3); g.beginPath(); g.moveTo(-r * 0.27, -r * 0.65); g.lineTo(r * 0.6, -r * 0.28); g.lineTo(-r * 0.27, r * 0.1); g.fill() })
+    if (m.police) { const [a, b] = seen(m.police.x, m.police.z), on = performance.now() % 400 < 200; g.save(); g.translate(a, b); g.rotate(up); g.beginPath(); g.arc(0, 0, r * 1.15, 0, 7); g.fillStyle = on ? '#d8201a' : '#1f55d6'; g.fill(); g.lineWidth = r * 0.26; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-r * 0.62, r * 0.12); g.quadraticCurveTo(0, -r * 0.95, r * 0.62, r * 0.12); g.closePath(); g.fill(); g.fillRect(-r * 0.75, r * 0.22, r * 1.5, r * 0.2); g.restore() }
     if (m.pin) { const [a, b] = seen(m.pin.x, m.pin.z); g.save(); g.translate(a, b); g.rotate(up); g.scale(r * 0.16, r * 0.16); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-3, -6, -7, -9, -7, -14); g.arc(0, -14, 7, Math.PI, 0); g.bezierCurveTo(7, -9, 3, -6, 0, 0); g.fillStyle = '#c4281c'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke(); g.beginPath(); g.arc(0, -14, 2.6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.restore() }
   }
   mini(g: CanvasRenderingContext2D, x: number, z: number, h: number, found: Set<string>, m: Marks) {

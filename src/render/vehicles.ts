@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { Mesher } from './mesher'
 import { BN, HAND } from './paint'
 import { solidMaterial, U } from './materials'
-import { type Models, packedMaterial } from './models'
+import { FLAT, type Models, packedMaterial } from './models'
+import { type KindId, KINDS } from '../core/bike'
 
 interface St { z: number; hw: number; y0: number; y1: number; n?: number; top?: number }
 interface Dim { len: number; w: number; h: number }
@@ -114,8 +115,16 @@ export const VLEN: Record<VType, number> = { taxi: 4.3, car: 3.9, nano: 3.1, lor
 export interface Look { lods: THREE.BufferGeometry[]; mat: THREE.Material; depth?: THREE.Material; lamps?: THREE.BufferGeometry }
 /** The bicycle you ride, seen from outside. */
 export function roadster(models: Models): Look { const { m, depth } = packedMaterial(models.tex.bicycle, { roughness: 0.4, metalness: 0.2, vertexColors: true, envMapIntensity: 1.2, side: THREE.DoubleSide }); return { lods: models.m.bicycle.lods, mat: m, depth } }
+/** Head and tail lamps of each scooter: [across, up, ahead, wide, tall]. */
+const LAMPS: Record<Exclude<KindId, 'cycle'>, { front: number[]; back: number[] }> = {
+  jupiter: { front: [0, 0.98, 0.62, 0.07, 0.05], back: [0, 0.62, -0.9, 0.09, 0.04] }, vino: { front: [0, 0.86, 0.545, 0.062, 0.062], back: [0, 0.565, -0.835, 0.045, 0.05] },
+  vespa: { front: [0, 1.075, 0.475, 0.07, 0.07], back: [0, 0.7, -0.84, 0.085, 0.045] }, ola: { front: [0, 1.105, 0.435, 0.1, 0.035], back: [0, 0.6, -0.86, 0.08, 0.02] },
+}
 /** The scooter you ride. */
-export function jupiter(models: Models): Look { const { m, depth } = packedMaterial(models.tex.jupiter, { roughness: 0.55, metalness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide }), q = new Mesher(); q.glow = 6; q.color('#fff2cf').ball(0.07, 0.05, 0.03, 0, 0.98, 0.62, 8, 5); q.color('#c01a10').ball(0.09, 0.04, 0.03, 0, 0.62, -0.9, 8, 5); return { lods: models.m.jupiter.lods, mat: m, depth, lamps: q.build() } }
+export function scooterLook(models: Models, id: Exclude<KindId, 'cycle'>, lite: boolean): Look {
+  const flat = FLAT.includes(id), polish = models.tex[id + '-m'], { m, depth } = packedMaterial(models.tex[id], flat ? { roughness: 0.5, metalness: 0.08, envMapIntensity: 1, side: THREE.DoubleSide } : { normalMap: models.tex[id + '-n'], roughnessMap: polish, metalnessMap: polish, aoMap: polish, roughness: 1, metalness: 1, envMapIntensity: 1.15, side: THREE.DoubleSide }), L = LAMPS[id], q = new Mesher(), lods = models.m[id].lods
+  q.glow = 6; q.color('#fff2cf').ball(L.front[3], L.front[4], 0.025, L.front[0], L.front[1], L.front[2], 10, 6); q.color('#c01a10').ball(L.back[3], L.back[4], 0.025, L.back[0], L.back[1], L.back[2], 10, 6); return { lods: lite ? lods.slice(1) : lods, mat: m, depth, lamps: q.build() }
+}
 export function vehicleModels(models: Models) {
   const make = { tram, bluebus, rickshaw, scooter }
   const out = Object.fromEntries(Object.entries(make).map(([k, f]) => { const o = f(); return [k, { lods: [o.geo], mat: solidMaterial(o.tex, { roughness: 0.34, metalness: 0.08, envMapIntensity: 1.1, side: k === 'rickshaw' ? THREE.DoubleSide : THREE.FrontSide }) }] })) as unknown as Record<VType, Look>
@@ -141,7 +150,7 @@ export class Beams {
     this.mat = new THREE.MeshBasicMaterial({ map: t, color: '#ffdca0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.mesh = new THREE.InstancedMesh(g, this.mat, max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3
   }
   begin() { this.n = 0 }
-  add(t: VType | 'jupiter' | 'cycle', x: number, y: number, z: number, ry: number) { const s = t === 'jupiter' ? 1 : t === 'cycle' ? 0.6 : LIT[t]; if (!s || this.n >= this.mesh.instanceMatrix.count) return; const f = t === 'jupiter' || t === 'cycle' ? 0.7 : VLEN[t] / 2 - 0.1; this.o.position.set(x + Math.sin(ry) * f, y + 0.035, z + Math.cos(ry) * f); this.o.rotation.y = ry; this.o.scale.set(s, 1, s); this.o.updateMatrix(); this.mesh.setMatrixAt(this.n++, this.o.matrix) }
+  add(t: VType | KindId, x: number, y: number, z: number, ry: number) { const own = t in KINDS, s = t === 'cycle' ? 0.6 : own ? 1 : LIT[t as VType]; if (!s || this.n >= this.mesh.instanceMatrix.count) return; const f = own ? 0.7 : VLEN[t as VType] / 2 - 0.1; this.o.position.set(x + Math.sin(ry) * f, y + 0.035, z + Math.cos(ry) * f); this.o.rotation.y = ry; this.o.scale.set(s, 1, s); this.o.updateMatrix(); this.mesh.setMatrixAt(this.n++, this.o.matrix) }
   end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0 && U.night.value > 0.05; this.mat.opacity = U.night.value * 0.55; this.mesh.instanceMatrix.needsUpdate = true }
 }
 /** A pool of one vehicle that can be refilled every frame, with a lighter copy for distance. */

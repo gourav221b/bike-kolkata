@@ -1,18 +1,19 @@
 // Police, passengers, snacks and the daily race.
 import { expect, test } from 'vitest'
 import { city } from './city'
-import { Bike, KINDS } from '../src/core/bike'
+import { Bike, type KindId, KINDS } from '../src/core/bike'
 import { nextStep, Router, turnAhead } from '../src/core/router'
 import { Errands } from '../src/sim/errands'
 import { Loot } from '../src/sim/loot'
 import { Sound } from '../src/audio'
+import { QUICKEST } from '../worker/limits'
 import VOICES from '../src/voices.json'
 import { Patrol } from '../src/sim/patrol'
 import { signal } from '../src/sim/traffic'
 import { course, GATE, Race, SHORTEST } from '../src/sim/race'
 
 const dt = 1 / 60
-const rider = (kind: 'cycle' | 'jupiter') => { const b = new Bike(city); b.kind = KINDS[kind]; return b }
+const rider = (kind: KindId) => { const b = new Bike(city); b.kind = KINDS[kind]; return b }
 // A constable at every signal, on the way in to it.
 const posts = city.edges.flatMap((e) => [e.a, e.b].filter((n) => city.signalOf[n] >= 0).map((n) => ({ x: city.nodes[n][0], z: city.nodes[n][1], ry: 0, n })))
 
@@ -27,6 +28,14 @@ function cross(want: 'go' | 'stop') {
 test('a red light in front of a constable starts a chase, and a green one does not', () => {
   expect(cross('go').p.state).toBe('watch'); const { p, b, time } = cross('stop'); expect(p.state).toBe('chase')
   b.speed = 0; for (let i = 0; i < 60 * 12 && p.state === 'chase'; i++) p.step(dt, time, b); expect(p.state).toBe('caught'); expect(Math.hypot(p.chaser.x - b.x, p.chaser.z - b.z)).toBeLessThan(9); expect(p.fine).toBeGreaterThan(150)
+})
+test('the police catch you if you dawdle, tire if you do not, and never keep up with the electric one', () => {
+  const chase = (kind: KindId, ride: number) => { // round and round a big empty square, so nothing but speed decides it
+    const p = new Patrol(city, posts, 3), b = rider(kind), at = p.posts[0]; let a = 0; b.place(at.x, at.z, 0); for (let i = 0; i < 400; i++) p.step(dt, 0, b); p.report(); p.step(dt, 0, b); expect(p.state).toBe('chase')
+    let near = 1e9, t = 0; for (; t < 60 && p.state === 'chase'; t += dt) { a += (ride * KINDS[kind].fast * dt) / 160; b.x = at.x + 160 * Math.sin(a); b.z = at.z + 160 - 160 * Math.cos(a); b.speed = ride * KINDS[kind].fast; p.step(dt, 0, b); if (t > 4) near = Math.min(near, p.gap) } return { state: p.state, near, t }
+  }
+  const slow = chase('jupiter', 0.6), quick = chase('jupiter', 1), ola = chase('ola', 1), vino = chase('vino', 1); console.log({ slow, quick, ola, vino })
+  expect(slow.state).toBe('caught'); expect(quick.state).toBe('watch'); expect(quick.near).toBeLessThan(60); expect(ola.state).toBe('watch'); expect(ola.t).toBeLessThan(quick.t); expect(vino.state).toBe('watch')
 })
 test('pleading can only end somewhere sensible', () => {
   let free = 0; for (let s = 0; s < 300; s++) { const p = new Patrol(city, [], s); p.fine = 200; for (let k = 0; k < 3; k++) if (p.plead() === 'free') { free++; break } expect(p.fine).toBeGreaterThanOrEqual(0); expect(p.fine).toBeLessThanOrEqual(350) } expect(free).toBeGreaterThan(30); expect(free).toBeLessThan(180)
@@ -54,7 +63,7 @@ test('every day has one fair race course', () => {
     if (d % 20 === 0) expect(course(city, day)).toEqual(c); for (const p of c.points) expect(city.blocked(p.x, p.z)).toBe(false)
     let straight = 0; for (let i = 1; i < 6; i++) straight += Math.hypot(c.points[i].x - c.points[i - 1].x, c.points[i].z - c.points[i - 1].z) - GATE * 2
     // The scoreboard refuses anything quicker than these, so nobody honest may ever reach them.
-    if (straight / KINDS.cycle.fast < 105 || straight / KINDS.jupiter.fast < 60) throw new Error(`${day}: ${straight.toFixed()} m in a straight line`)
+    for (const [k, least] of Object.entries(QUICKEST)) if (straight / KINDS[k as KindId].fast < least / 1000) throw new Error(`${day}: ${straight.toFixed()} m in a straight line`)
   }
   expect(seen.size).toBeGreaterThan(115)
   const r = new Race(), b = rider('cycle'), c = course(city, '2026-12-23'); r.begin(c, b); const got: string[] = []; for (let i = 0; i < 200; i++) { const e = r.step(dt, b); if (e) got.push(e) } expect(got).toEqual(['tick', 'tick', 'go'])

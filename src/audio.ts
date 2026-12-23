@@ -1,6 +1,8 @@
 import VOICES from './voices.json'
 
 export type Line = 'scream' | 'curse' | 'angry' | 'hurt' | 'warn' | 'pump' | 'filled' | 'credit' | 'take' | 'happy' | 'late' | 'spilt' | 'empty' | 'tea' | 'snack' | 'bus' | 'papers' | 'plead' | 'mercy' | 'nomercy' | 'left' | 'right' | 'back' | 'here' | 'hail' | 'eat' | 'halt' | 'scared' | 'puja' | 'match'
+/** Each scooter's horn: its notes in hertz, and where it rings hardest. */
+export const HORNS: Record<string, { notes: number[]; bright: number; soft?: boolean }> = { jupiter: { notes: [418], bright: 2500 }, vino: { notes: [532], bright: 3000 }, vespa: { notes: [349, 415], bright: 2100 }, ola: { notes: [587, 740], bright: 2600, soft: true } }
 /** What people say instead when safe mode is on. */
 const CLEAN: Partial<Record<Line, Line>> = { curse: 'hurt', angry: 'warn' }
 /** Every sound is synthesised here except the voices, which scripts/audio/voices.py made. */
@@ -18,8 +20,30 @@ export class Sound {
   private tone(f: number, dur: number, vol: number, type: OscillatorType = 'sine', to = f, when = 0) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(this.out); o.start(t); o.stop(t + dur) }
   bell() { for (let k = 0; k < 7; k++) for (const [f, v] of [[2350, 0.1], [3720, 0.06], [5480, 0.035]]) this.tone(f * (1 + (k % 2) * 0.004), 0.7, v * (1 - k * 0.1), 'sine', f, k * 0.058) }
   tram() { for (let k = 0; k < 2; k++) for (const [f, v] of [[860, 0.12], [1420, 0.07], [2210, 0.04]]) this.tone(f, 0.9, v, 'sine', f, k * 0.28) }
-  horn(d: number, big: boolean) { const v = Math.min(0.13, 0.9 / (d + 6)); for (const f of big ? [238, 297, 355] : [412, 518]) this.tone(f, big ? 0.55 : 0.24, v, 'sawtooth', f * 0.99) }
-  peep() { for (const [f, w] of [[430, 0], [545, 0], [430, 0.16], [545, 0.16]]) this.tone(f, 0.13, 0.11, 'square', f * 0.985, w) }
+  /**
+   * An electric horn: a diaphragm buzzing against a disc. A harsh wave is squashed and then rings hardest around 2 to 3 kHz,
+   * which is what makes a horn cut through traffic. Returns the way to stop it.
+   */
+  private hoot(notes: number[], vol: number, bright: number, soft = false) {
+    const c = this.c!, t = c.currentTime, g = c.createGain(), sq = c.createWaveShaper(), low = c.createBiquadFilter(), ring = c.createBiquadFilter(), high = c.createBiquadFilter(), echo = c.createDelay(0.3), eg = c.createGain(), all: OscillatorNode[] = []
+    const curve = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * (soft ? 1.4 : 3.2)) } sq.curve = curve; low.type = 'highpass'; low.frequency.value = 260; ring.type = 'peaking'; ring.frequency.value = bright; ring.Q.value = 1.1; ring.gain.value = soft ? 5 : 13; high.type = 'lowpass'; high.frequency.value = bright * 2; high.Q.value = 0.6; echo.delayTime.value = 0.11; eg.gain.value = 0.16
+    for (const f of notes) for (const [k, type, v] of [[1, 'sawtooth', 0.55], [1.0045, soft ? 'triangle' : 'square', 0.3]] as const) { const o = c.createOscillator(), q = c.createGain(); o.type = type; o.frequency.setValueAtTime(f * k * 0.93, t); o.frequency.exponentialRampToValueAtTime(f * k, t + 0.035); q.gain.value = v / Math.sqrt(notes.length); o.connect(q).connect(sq); o.start(t); all.push(o) }
+    sq.connect(low).connect(ring).connect(high).connect(g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.connect(this.out); g.connect(echo).connect(eg).connect(this.out)
+    return (when = 0) => { const e = c.currentTime + when; g.gain.setValueAtTime(vol, e); g.gain.exponentialRampToValueAtTime(0.0001, e + 0.07); for (const o of all) o.stop(e + 0.1) }
+  }
+  horn(d: number, big: boolean) { if (!this.c) return; this.hoot(big ? [233, 294, 349] : [405, 495], Math.min(0.1, 0.8 / (d + 6)), big ? 1500 : 2300)(big ? 0.6 : 0.22) }
+  private held?: { stop: (when?: number) => void; at: number }
+  /** Your own horn, for as long as you lean on it. */
+  press(id: string) { const H = HORNS[id]; if (!this.c || !H || this.held) return; this.held = { stop: this.hoot(H.notes, H.soft ? 0.34 : 0.155, H.bright, H.soft), at: this.c.currentTime } }
+  release() { if (!this.held) return; this.held.stop(Math.max(0, 0.2 - (this.c!.currentTime - this.held.at))); this.held = undefined }
+  private wail?: { o: OscillatorNode; l: OscillatorNode; d: GainNode; f: BiquadFilterNode; g: GainNode; p: StereoPannerNode }
+  /** The police siren. d is how far off it is, or null for none, and closing is how fast it gains on you. */
+  siren(d: number | null, closing = 0, pan = 0) {
+    const c = this.c; if (!c || (d === null && !this.wail)) return; const t = c.currentTime
+    if (!this.wail) { const o = c.createOscillator(), l = c.createOscillator(), dep = c.createGain(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); o.type = 'sawtooth'; l.type = 'sine'; f.type = 'lowpass'; f.Q.value = 0.8; g.gain.value = 0; dep.gain.value = 380; l.frequency.value = 0.3; l.connect(dep).connect(o.frequency); o.connect(f).connect(g).connect(p).connect(this.out); o.start(); l.start(); this.wail = { o, l, d: dep, f, g, p } }
+    const W = this.wail; if (d === null) return void W.g.gain.setTargetAtTime(0, t, 0.12)
+    W.g.gain.setTargetAtTime(Math.min(0.36, 6.2 / (d + 9)), t, 0.15); W.o.frequency.setTargetAtTime(980 * (1 + closing / 340), t, 0.2); W.l.frequency.setTargetAtTime(d < 16 ? 2.6 : 0.3, t, 0.05); W.f.frequency.setTargetAtTime(900 + 3600 / (1 + d / 22), t, 0.2); W.p.pan.setTargetAtTime(pan, t, 0.2)
+  }
   private burst(type: BiquadFilterType, f: number, q: number, vol: number, dur: number, when = 0, to = f) { const c = this.c; if (!c) return; const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + when; s.buffer = this.noise; k.type = type; k.Q.value = q; k.frequency.setValueAtTime(f, t); k.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(k).connect(g).connect(this.out); s.start(t, Math.random() * 2, dur + 0.02) }
   /** What you hear when you hit something. k runs 0 to 1. */
   smash(k: number, what: 'wall' | 'metal' | 'wood' | 'car' | 'stall' | 'bin' | 'body') {
@@ -51,9 +75,11 @@ export class Sound {
   roar(v: number) { this.burst('bandpass', 620, 0.5, v * 1.1, 3.4, 0, 480); this.burst('bandpass', 1250, 0.7, v * 0.6, 2.6, 0.12, 900) }
   sputter() { for (let i = 0; i < 5; i++) this.burst('lowpass', 260, 1, 0.5 - i * 0.08, 0.09, i * (0.11 + i * 0.035), 90) }
   found() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.9, 0.09, 'triangle', f, i * 0.11)) }
+  /** What the engine sounds like: 'petrol', or the thin whine of an electric motor. */
+  motor: 'petrol' | 'battery' | 'legs' = 'petrol'
   update(dt: number, v: number, coasting: boolean, rough: boolean, busy: number, throttle = -1) {
     const c = this.c; if (!c) return; const t = c.currentTime; this.wind.gain.setTargetAtTime(Math.min(0.32, v * v * 0.0036), t, 0.2); this.tyre.gain.setTargetAtTime(Math.min(0.16, v * (rough ? 0.03 : 0.013)), t, 0.1); this.tf.frequency.setTargetAtTime(rough ? 420 : 700 + v * 60, t, 0.1); this.hum.gain.setTargetAtTime(0.1 + busy * 0.3, t, 0.6)
-    const E = this.engine; if (E) { const on = throttle >= 0; this.revs += ((on ? 0.12 + throttle * 0.5 + Math.min(1, v / 19) * 0.55 : 0) - this.revs) * Math.min(1, dt * 5); const f = 34 + this.revs * 92; E.a.frequency.setTargetAtTime(f, t, 0.04); E.b.frequency.setTargetAtTime(f * 0.5, t, 0.04); E.f.frequency.setTargetAtTime(240 + this.revs * 1500, t, 0.05); E.g.gain.setTargetAtTime(on ? 0.05 + this.revs * 0.07 : 0, t, 0.1) }
-    if (coasting && v > 1 && throttle < 0) { this.click += dt * v * 3.2; if (this.click > 1) { this.click = 0; this.tone(3900, 0.012, 0.024, 'square') } } this.caw -= dt; if (this.caw < 0) { this.caw = 6 + Math.random() * 13; const p = 620 + Math.random() * 130; for (let i = 0; i < 2 + Math.random() * 2; i++) this.tone(p, 0.24, 0.02, 'sawtooth', p * 0.72, i * 0.36) }
+    const E = this.engine; if (E) { const on = throttle >= 0; this.revs += ((on ? 0.12 + throttle * 0.5 + Math.min(1, v / 19) * 0.55 : 0) - this.revs) * Math.min(1, dt * 5); const plug = this.motor === 'battery', f = plug ? 60 + v * 46 : 34 + this.revs * 92; E.a.frequency.setTargetAtTime(f, t, 0.04); E.b.frequency.setTargetAtTime(plug ? f * 2.02 : f * 0.5, t, 0.04); E.f.frequency.setTargetAtTime(plug ? 500 + v * 40 : 240 + this.revs * 1500, t, 0.05); E.g.gain.setTargetAtTime(!on ? 0 : plug ? Math.min(0.022, v * 0.0022) : 0.05 + this.revs * 0.07, t, 0.1) }
+    if (this.motor === 'legs' && coasting && v > 1 && throttle < 0) { this.click += dt * v * 3.2; if (this.click > 1) { this.click = 0; this.tone(3900, 0.012, 0.024, 'square') } } this.caw -= dt; if (this.caw < 0) { this.caw = 6 + Math.random() * 13; const p = 620 + Math.random() * 130; for (let i = 0; i < 2 + Math.random() * 2; i++) this.tone(p, 0.24, 0.02, 'sawtooth', p * 0.72, i * 0.36) }
   }
 }

@@ -1,11 +1,11 @@
 // Plays the errands: parcels, petrol and money.
 import { expect, test } from 'vitest'
 import { city } from './city'
-import { Bike, KINDS } from '../src/core/bike'
-import { Errands, onForecourt, PRICE, PUMPS, TANK } from '../src/sim/errands'
+import { Bike, type KindId, KINDS } from '../src/core/bike'
+import { CHARGE, Errands, onForecourt, PRICE, PUMPS, RANGE, TANK } from '../src/sim/errands'
 
 const dt = 1 / 60
-const rider = (kind: 'cycle' | 'jupiter') => { const b = new Bike(city); b.kind = KINDS[kind]; return b }
+const rider = (kind: KindId) => { const b = new Bike(city); b.kind = KINDS[kind]; return b }
 
 test('every parcel can be collected and delivered, wherever it is going', () => {
   for (let seed = 0; seed < 12; seed++) { const g = new Errands(city, seed * 50); expect(g.shops.length).toBe(11)
@@ -32,4 +32,13 @@ test('petrol runs out, costs money, and is never out of reach', () => {
   const g = new Errands(city, 1), b = rider('jupiter'); b.place(PUMPS[0].x, PUMPS[0].z, 0); g.litres = 0; g.rupees = 0
   for (let i = 0; i < 60 * 9; i++) g.step(dt, b, 0, false); expect(g.litres).toBeGreaterThan(0.55); expect(g.rupees).toBe(0)
   b.place(0, 0, 0); g.litres = 0.5; b.speed = 12; for (let i = 0; i < 60 * 200; i++) g.step(dt, b, 1, false); expect(g.dry).toBe(true)
+})
+
+test('each scooter keeps its promises', () => {
+  // The electric one charges at pumps and runs flat; the Vino uses half the petrol.
+  const g = new Errands(city, 1), b = rider('ola'); b.place(PUMPS[0].x, PUMPS[0].z, 0); g.mount(b.kind); g.charge = 0; g.rupees = 1000; for (let i = 0; i < 60 * 15; i++) g.step(dt, b, 0, false); expect(g.charge).toBeGreaterThan(0.97); expect(g.rupees).toBeCloseTo(1000 - CHARGE, -1); expect(g.litres).toBe(2)
+  const used = (k: KindId) => { const e = new Errands(city, 1), r = rider(k); r.place(0, 0, 0); r.speed = 10; e.charge = 1; e.litres = TANK; for (let i = 0; i < 60 * 100; i++) e.step(dt, r, 1, false); return k === 'ola' ? 1 - e.charge : TANK - e.litres }; expect(used('ola')).toBeCloseTo(1 / RANGE, 2); expect(used('vino') / used('jupiter')).toBeLessThan(0.6)
+  // Parcels in the boot, and what people pay.
+  const job = (k: KindId) => { const e = new Errands(city, 5), r = rider(k), s = e.shops[0]; r.place(s.x, s.z, 0); e.step(dt, r, 0, false); return { e, r } }; const a = job('vespa'), j = job('jupiter'); expect(j.e.job!.pay / a.e.job!.pay).toBeCloseTo(1.25, 1)
+  j.r.fall(1); j.e.step(dt, j.r, 0, false); expect(j.e.job!.spills).toBe(0); j.r.down = 0; j.e.step(dt, j.r, 0, false); j.r.fall(1); j.e.step(dt, j.r, 0, false); expect(j.e.job!.spills).toBe(1)
 })
