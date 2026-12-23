@@ -1,0 +1,8 @@
+{
+  // Static site on Cloudflare Workers. Security headers are in public/_headers.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "bike-kolkata",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./dist", "html_handling": "auto-trailing-slash", "not_found_handling": "none" }
+}
