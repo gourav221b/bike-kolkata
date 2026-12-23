@@ -70,7 +70,7 @@ async function main() {
 
   const models: Record<VType, Look> = vehicleModels(assets), moving = {} as Record<VType, Fleet>, still = {} as Record<VType, Fleet>
   for (const t of Object.keys(models) as VType[]) { moving[t] = new Fleet(models[t], 70, plain); still[t] = new Fleet(models[t], 70, plain); scene.add(moving[t].group, still[t].group) }
-  const crowd = new Crowd(assets, 40); scene.add(crowd.group); const traffic = new Traffic(city, touch ? 34 : 70), walkers = new Walkers(city, touch ? 70 : 190)
+  const crowd = new Crowd(assets, 40); scene.add(crowd.group); const traffic = new Traffic(city, touch ? 34 : 70), walkers = new Walkers(city, touch ? 80 : 230)
   const errands = new Errands(city), rings = new Rings(); scene.add(rings.group); try { errands.load(localStorage.getItem('kolkata-purse')) } catch { /* private window */ }
   tiles.avoid = (x, z) => errands.shops.some((s) => Math.hypot(s.x - x, s.z - z) < 6.5) || (!!errands.job && Math.hypot(errands.job.to.x - x, errands.job.to.z - z) < 5) // leave room at the rings
   // The city arrives a block at a time. Each one is dressed once the blocks around it are known.

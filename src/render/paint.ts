@@ -113,9 +113,9 @@ function flats() {
   return s
 }
 function office() {
-  const s = new Sheet('#a9a598')
+  const s = new Sheet('#c3beb0')
   eachBay((x, y) => {
-    s.rect(x, y + 70, BAY, 18, '#c2beb0', 0.95); s.rect(x, y + 92, BAY, 150, '#3b4043', 0.12)
+    s.rect(x, y + 70, BAY, 18, '#dad6c9', 0.95); s.rect(x, y + 92, BAY, 150, '#3b4043', 0.12)
     for (let k = 0; k < 3; k++) s.rect(x + 5 + k * 84, y + 97, 78, 140, pick(['#2a3a42', '#31444b', '#223038', '#4a5a5c']), 0.14, 1, 1)
     s.rect(x + BAY - 12, y, 24, FLOOR, '#b6b2a4', 0.9); if (rnd() < 0.55) acUnit(s, x + 30 + rnd() * 120, y + 250)
   }); for (let j = 0; j < 3; j++) s.drip(0, j * FLOOR + 242, S, 100, 0.35)
@@ -126,6 +126,57 @@ function glass() {
   for (let j = 0; j < 9; j++) for (let i = 0; i < 12; i++) s.rect(i * (S / 12) + 3, j * (S / 9) + 3, S / 12 - 6, S / 9 - 6, `hsl(${196 + rnd() * 12} ${24 + rnd() * 10}% ${j % 3 === 2 ? 20 : 27 + rnd() * 9}%)`, 0.5, 1, j % 3 === 2 ? 0 : 1)
   for (let i = 0; i < 12; i++) s.rect(i * (S / 12) - 3, 0, 6, S, '#a9b4b6', 0.75)
   return s
+}
+/** A tall block of flats: painted bands, balconies stacked up one side of each bay. */
+function tower() {
+  const s = new Sheet('#efe9df')
+  for (let i = 0; i < 4; i += 2) { s.rect(i * BAY + 18, 0, BAY - 36, S, '#c9765a', 0.4); s.rect((i + 1) * BAY + BAY - 26, 0, 26, S, '#d9d2c4', 0.72) }
+  eachBay((x, y, i) => {
+    if (i % 2 === 0) {
+      s.rect(x + 26, y + 40, BAY - 52, 250, '#4a4038', 0.12); s.rect(x + 60, y + 72, 78, 214, '#26333b', 0.16, 1, 1); s.rect(x + 146, y + 72, 58, 214, '#d8cdbd', 0.2)
+      s.rect(x + 12, y + 284, BAY - 24, 30, '#f5f0e6', 0.95); s.rect(x + 12, y + 196, BAY - 24, 9, '#8d959b', 0.9); for (let k = 0; k < 15; k++) s.rect(x + 18 + k * 15.4, y + 204, 4, 82, '#9aa2a8', 0.78)
+      if (rnd() < 0.55) for (let k = 0; k < 4; k++) s.rect(x + 40 + k * 44, y + 146 + rnd() * 6, 32, 44 + rnd() * 24, pick(['#c94f3a', '#f4efe4', '#3f6fa8', '#e2b647', '#7d5a86']), 0.7)
+    } else {
+      s.rect(x + 34, y + 84, 150, 12, '#f5f0e6', 0.92); s.rect(x + 40, y + 100, 138, 140, '#f7f3ea', 0.6); for (let k = 0; k < 3; k++) s.rect(x + 46 + k * 44, y + 106, 40, 128, pick(['#2b3b45', '#34464f', '#22303a']), 0.2, 1, 1)
+      if (rnd() < 0.45) acUnit(s, x + 80, y + 256)
+    }
+    s.rect(x, y + FLOOR - 9, BAY, 9, '#d8d0c2', 0.66)
+  }); s.drip(0, 0, S, 180, 0.14); return s
+}
+/** Bare brick between grey concrete posts and beams, the way half the city is left. */
+function rawBrick() {
+  const s = new Sheet('#a4644a')
+  for (let y = 0; y < S; y += 10) { s.rect(0, y, S, 2, 'rgba(210,190,170,.35)', 0.44); for (let x = (y / 10) % 2 ? 0 : 13; x < S; x += 26) { s.rect(x, y, 2, 10, 'rgba(210,190,170,.3)', 0.44); if (rnd() < 0.4) s.rect(x + 2, y + 2, 24, 8, pick(['#b5745644', '#8a4d3644', '#c0866a44', '#7d463266']), 0.52) } }
+  eachBay((x, y, i) => {
+    s.rect(x + 70, y + 84, 116, 146, '#8f8a80', 0.62); s.rect(x + 78, y + 92, 100, 130, rnd() < 0.3 ? '#15130f' : '#2a3338', 0.14, 1, 1)
+    for (let k = 0; k < 6; k++) s.rect(x + 84 + k * 17, y + 92, 3, 130, '#5d6a72', 0.4); for (const q of [124, 168]) s.rect(x + 78, y + q, 100, 3, '#5d6a72', 0.4)
+    s.rect(x + 56, y + 66, 144, 13, '#99958b', 0.92)
+    if (i === 1) for (let k = 0; k < 5; k++) if (rnd() < 0.7) s.rect(x + 40 + k * 36, y + 236, 30, 46 + rnd() * 26, pick(['#c94f3a', '#f1ece0', '#3b6ea8', '#e0b23c', '#7a9a5c', '#8b4a78']), 0.8)
+    if (i === 2 && rnd() < 0.5) s.rect(x + 60, y + 90, 136, 140, '#2f6fb0', 0.7)
+  })
+  for (let i = 0; i <= 4; i++) s.rect(i * BAY - 15, 0, 30, S, '#a29e94', 0.8); for (let j = 0; j < 3; j++) { s.rect(0, j * FLOOR, S, 30, '#a8a49a', 0.84); s.drip(0, j * FLOOR + 30, S, 70, 0.35) } return s
+}
+/** A two or three storey family house: smooth plaster, wide grilled windows, a balcony with a painted rail. */
+function villa() {
+  const s = new Sheet('#f1eadc')
+  eachBay((x, y, i) => {
+    if (i === 1 || i === 2) {
+      const l = i === 1; s.rect(x + (l ? 16 : 0), y + 74, BAY - 16, 236, '#5a5047', 0.12); s.rect(x + (l ? 60 : 24), y + 96, 92, 210, '#7a5436', 0.2); s.rect(x + (l ? 160 : 124), y + 112, 74, 96, '#26333b', 0.18, 1, 1)
+      s.rect(x + (l ? 6 : 0), y + 300, BAY - 6, 26, '#fbf6ec', 0.95); s.rect(x + (l ? 8 : 0), y + 212, BAY - 8, 9, '#8f5a3c', 0.86); for (let k = 0; k < 10; k++) { s.rect(x + 14 + k * 25, y + 220, 6, 82, '#fbf6ec', 0.76); s.rect(x + 8 + k * 25, y + 250, 18, 8, '#fbf6ec', 0.76) }
+    } else {
+      s.rect(x + 26, y + 70, 204, 16, '#fbf6ec', 0.96); s.rect(x + 40, y + 92, 176, 132, '#fbf6ec', 0.6); for (let k = 0; k < 3; k++) s.rect(x + 48 + k * 56, y + 100, 50, 116, pick(['#2a3a44', '#33454f', '#5b6b6c']), 0.2, 1, 1)
+      for (let k = 0; k < 11; k++) s.rect(x + 50 + k * 15.4, y + 98, 2, 120, '#e4ddd0', 0.5); s.rect(x + 40, y + 228, 176, 11, '#fbf6ec', 0.86); if (rnd() < 0.5) acUnit(s, x + 96, y + 252)
+    }
+    s.rect(x, y, BAY, 14, '#fbf6ec', 0.8)
+  }); s.drip(0, 14, S, 110, 0.16); s.drip(0, FLOOR + 14, S, 110, 0.16); return s
+}
+/** An office in an IT park: pale metal panels and long ribbons of blue-green glass. */
+function itPark() {
+  const s = new Sheet('#cfd5d8')
+  eachBay((x, y, i) => {
+    s.rect(x, y + 76, BAY, 176, '#20323a', 0.2); for (let k = 0; k < 2; k++) for (const [q, h, c] of [[80, 118, [`#3d6470`, `#457180`, `#355762`]], [202, 46, ['#2c4751', '#31505b']]] as [number, number, string[]][]) s.rect(x + 3 + k * 128, y + q, 122, h, pick(c), 0.24, 1, 1)
+    for (const q of [0, 128]) s.rect(x + q - 1, y, 3, 76, '#a3adb2', 0.4); s.rect(x, y + 36, BAY, 3, '#a3adb2', 0.4); s.rect(x, y + 252, BAY, 10, '#eef1f2', 0.95); s.rect(x, y + 298, BAY, 3, '#a3adb2', 0.4); void i
+  }); for (const x of [0, S / 2]) { s.rect(x - 16, 0, 32, S, '#eef1f2', 0.9); if (!x) s.rect(S - 16, 0, 16, S, '#eef1f2', 0.9) } s.drip(0, 262, S, 60, 0.1); return s
 }
 function blank() {
   const s = new Sheet('#b7a78f')
@@ -183,7 +234,7 @@ function roof() { const s = new Sheet('#8d857a'); s.grime(noiseCanvas(256, 6, (v
 
 // ---------- buildings drawn after photographs ----------
 // Rows run from the top: 0 is the third storey up, 1 the second, 2 the first. Taller buildings repeat them.
-const OWN_GRIME = [0.35, 0.25, 0.8, 0.8, 0.95, 0.45, 0.7, 0.3, 0.4, 0.4], ROW = (j: number) => j * FLOOR
+const OWN_GRIME = [0.35, 0.25, 0.8, 0.8, 0.95, 0.45, 0.7, 0.3, 0.4, 0.4, 0.3, 0.65, 0.35, 0.18], ROW = (j: number) => j * FLOOR
 function opening(s: Sheet, x: number, y: number, w: number, h: number, frame: string, leaf: string, arched = false, dark = '#1f262b') {
   if (arched) { s.arch(x - 9, y, w + 18, frame, 0.72); s.arch(x, y, w, leaf, 0.3) }
   s.rect(x - 9, y - (arched ? 0 : 9), w + 18, h + (arched ? 9 : 18), frame, 0.7); s.rect(x, y, w, h, leaf, 0.34); s.rect(x + 7, y + 7, w - 14, h - 14, dark, 0.16, 1, 1)
@@ -298,7 +349,7 @@ function market() {
   return s
 }
 
-export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14, park: 15, metropolitan: 16, queens: 17, stephen: 18, stephenTop: 19, asiatic: 20, society: 21, tata: 22, museum: 23, market: 24 }
+export const LAYER = { ochre: 0, white: 1, brick: 2, deco: 3, flats: 4, office: 5, glass: 6, blank: 7, shops: 8, gates: 12, arcade: 13, roof: 14, park: 15, metropolitan: 16, queens: 17, stephen: 18, stephenTop: 19, asiatic: 20, society: 21, tata: 22, museum: 23, market: 24, tower: 25, raw: 26, villa: 27, itpark: 28 }
 
 function normals(h: CanvasRenderingContext2D, n: number, strength: number) {
   const t = ctx(n, n); t.drawImage(h.canvas, 0, 0, n, n); const d = t.getImageData(0, 0, n, n).data, out = new Uint8Array(n * n * 2)
@@ -325,8 +376,8 @@ function arrays(sheets: Sheet[], strength: number, aniso: number) {
 export function facades(aniso: number) {
   reseed(11)
   const stain = noiseCanvas(512, 5, (v) => { const g = 90 + Math.min(1, v * 1.5) * 165; return [g, g * 0.985, g * 0.95, 255] })
-  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof(), park(), metropolitan(), queens(), stephen(), stephenTop(), asiatic(), society(), tata(), museum(), market()]
-  list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : i > 14 ? OWN_GRIME[i - 15] : 0.75) })
+  const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof(), park(), metropolitan(), queens(), stephen(), stephenTop(), asiatic(), society(), tata(), museum(), market(), tower(), rawBrick(), villa(), itPark()]
+  list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : i > 14 ? OWN_GRIME[i - 15] : i === 5 ? 0.45 : i === 4 ? 0.55 : i === 7 ? 0.6 : 0.66) })
   return arrays(list, 3.2, aniso)
 }
 
@@ -348,9 +399,9 @@ export function grounds(aniso: number) {
 }
 
 export const SIGNS = SHOPS
-/** Hanging boards, hoardings and nameplates: a 4 by 8 grid, first cell left plain white. */
+/** Hanging boards and nameplates in a 4 by 8 grid, first cell left plain white. Below them, six big hoardings and eight road signs. */
 export function signAtlas(streets: [string, string][]) {
-  const c = ctx(2048, 2048); reseed(5); c.fillStyle = '#fff'; c.fillRect(0, 0, 2048, 2048); c.textAlign = 'center'; c.textBaseline = 'middle'
+  const c = ctx(2048, 4096); reseed(5); c.fillStyle = '#fff'; c.fillRect(0, 0, 2048, 4096); c.textAlign = 'center'; c.textBaseline = 'middle'
   const cell = (i: number, f: (w: number, h: number) => void) => { c.save(); c.translate((i % 4) * 512, Math.floor(i / 4) * 256); c.beginPath(); c.rect(0, 0, 512, 256); c.clip(); f(512, 256); c.restore() }
   for (let i = 0; i < 16; i++) cell(i + 1, (w, h) => {
     const [bn, en, bg, fg] = SHOPS[i]; c.fillStyle = bg; c.fillRect(0, 0, w, h); c.strokeStyle = fg; c.lineWidth = 7; c.strokeRect(12, 12, w - 24, h - 24)
@@ -363,9 +414,38 @@ export function signAtlas(streets: [string, string][]) {
   cell(29, (w, h) => { c.fillStyle = '#f3efe2'; c.fillRect(0, 0, w, h); c.fillStyle = '#c1272d'; c.font = `400 104px ${HAND}`; c.fillText('শুভ বড়দিন', w / 2, 100, w - 40); c.fillStyle = '#14532d'; c.font = `700 46px ${BN}`; c.fillText('Merry Christmas, Park Street', w / 2, 194, w - 50) })
   cell(30, (w, h) => { c.fillStyle = '#1b4f9c'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = `800 100px ${BN}`; c.fillText('মেট্রো', w / 2, 90, w - 60); c.font = `800 72px ${BN}`; c.fillText('METRO', w / 2, 182, w - 60) })
   cell(31, (w, h) => { c.fillStyle = '#7b2d1c'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffe9b8'; c.font = `400 120px ${HAND}`; c.fillText('চা  ₹১০', w / 2, 128, w - 60) })
+  // Hoardings, all for things that do not exist.
+  const board = (i: number, f: (w: number, h: number) => void) => { c.save(); c.translate((i % 2) * 1024, 2048 + Math.floor(i / 2) * 512); c.beginPath(); c.rect(0, 0, 1024, 512); c.clip(); f(1024, 512); c.restore() }
+  const write = (s: string, x: number, y: number, size: number, col: string, font = BN, weight = 800, max = 900) => { c.font = `${weight} ${size}px ${font}`; c.fillStyle = col; c.fillText(s, x, y, max) }
+  board(0, (w, h) => { // sarees
+    const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#8e1150'); g.addColorStop(1, '#d4326b'); c.fillStyle = g; c.fillRect(0, 0, w, h)
+    for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(620 + k * 46, -10); c.bezierCurveTo(560 + k * 40, 180, 760 + k * 30, 300, 640 + k * 52, 530); c.lineTo(700 + k * 52, 530); c.bezierCurveTo(820 + k * 30, 300, 610 + k * 40, 180, 668 + k * 46, -10); c.fillStyle = ['#f6c343', '#b3202a', '#0f7a6c', '#f4ead2', '#5b1a6b'][k % 5]; c.globalAlpha = 0.9; c.fill(); c.globalAlpha = 1; c.strokeStyle = '#f9dc8c'; c.lineWidth = 5; c.stroke() }
+    c.textAlign = 'left'; write('কমলা শাড়ি', 56, 190, 138, '#fff4dc', HAND, 400, 560); write('পুজোর সাজ, মায়ের আঁচল', 60, 310, 52, '#ffd98a', BN, 600, 540); write('Kamala Sarees', 60, 420, 58, '#fff', BN, 700, 540); c.textAlign = 'center' })
+  board(1, (w, h) => { // tea
+    c.fillStyle = '#f3e3bd'; c.fillRect(0, 0, w, h); c.fillStyle = '#2f6b45'; for (let k = 0; k < 7; k++) { c.beginPath(); c.moveTo(0, 330 + k * 30); for (let x = 0; x <= w; x += 32) c.lineTo(x, 330 + k * 30 + Math.sin(x * 0.012 + k) * 26); c.lineTo(w, h); c.lineTo(0, h); c.globalAlpha = 0.45; c.fill() } c.globalAlpha = 1
+    c.fillStyle = '#b5623a'; c.beginPath(); c.moveTo(730, 190); c.lineTo(940, 190); c.lineTo(900, 420); c.lineTo(770, 420); c.fill(); c.fillStyle = '#8a4526'; c.beginPath(); c.ellipse(835, 190, 105, 26, 0, 0, 7); c.fill(); c.fillStyle = '#c98945'; c.beginPath(); c.ellipse(835, 194, 88, 18, 0, 0, 7); c.fill(); c.strokeStyle = '#ffffffb0'; c.lineWidth = 12; c.lineCap = 'round'; for (const x of [795, 840, 885]) { c.beginPath(); c.moveTo(x, 150); c.bezierCurveTo(x - 34, 110, x + 34, 80, x, 30); c.stroke() }
+    c.textAlign = 'left'; write('এক চুমুকে সকাল', 56, 170, 116, '#7b2d1c', HAND, 400, 640); write('চা ঘর', 60, 300, 92, '#1f4d33', BN, 800, 600); write('Cha Ghor leaf tea', 60, 410, 54, '#1f4d33', BN, 600, 600); c.textAlign = 'center' })
+  board(2, (w, h) => { // jewellers
+    c.fillStyle = '#3d0a20'; c.fillRect(0, 0, w, h); for (let r = 0; r < 4; r++) for (let k = 0; k <= 26 - r * 4; k++) { const a = Math.PI * (0.12 + (0.76 * k) / (26 - r * 4)), q = 250 - r * 44; c.fillStyle = k % 3 ? '#e9bd55' : '#f6e2a4'; c.beginPath(); c.arc(270 + Math.cos(a) * q, 90 + Math.sin(a) * q * 1.2, 13 - r * 2, 0, 7); c.fill() } c.fillStyle = '#c1272d'; c.beginPath(); c.arc(270, 402, 24, 0, 7); c.fill()
+    write('শান্তি জুয়েলার্স', 720, 180, 96, '#f6d886', HAND, 400, 540); write('মজুরিতে ২০% ছাড়', 720, 300, 60, '#fff', BN, 700, 520); write('Shanti Jewellers, Bowbazar', 720, 400, 40, '#e9bd55', BN, 600, 520) })
+  board(3, (w, h) => { // flats
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#4f9ccf'); g.addColorStop(1, '#d9eef7'); c.fillStyle = g; c.fillRect(0, 0, w, h); for (let k = 0; k < 5; k++) { const x = 560 + k * 92, top = [150, 70, 110, 40, 130][k]; c.fillStyle = ['#f4efe4', '#e9d8c4', '#f7f3ea'][k % 3]; c.fillRect(x, top, 76, h); c.fillStyle = '#3f6f8f'; for (let y = top + 16; y < h - 40; y += 24) for (let q = 0; q < 3; q++) c.fillRect(x + 9 + q * 22, y, 14, 13) } c.fillStyle = '#3f8a4f'; c.fillRect(0, h - 46, w, 46)
+    c.textAlign = 'left'; write('গঙ্গাতীর আবাসন', 44, 150, 92, '#0d3558', BN, 800, 500); write('২ ও ৩ বেডরুমের ফ্ল্যাট', 48, 250, 50, '#0d3558', BN, 600, 490); write('Gangateer Residency', 48, 340, 46, '#a3232b', BN, 700, 490); c.textAlign = 'center' })
+  board(4, (w, h) => { // helmets
+    c.fillStyle = '#1b4f9c'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillRect(0, h - 90, w, 90); c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(190, 240, 130, Math.PI, 0); c.lineTo(320, 300); c.lineTo(250, 300); c.lineTo(236, 250); c.lineTo(60, 250); c.fill(); c.fillStyle = '#123'; c.fillRect(200, 214, 112, 44); write('হেলমেট পরুন,', 660, 130, 104, '#fff', BN, 800, 640); write('বাড়ি ফিরুন', 660, 260, 104, '#ffd23f', BN, 800, 640); write('Wear a helmet. Get home.', w / 2, h - 44, 54, '#1b4f9c', BN, 800) })
+  board(5, (w, h) => { // winter fair
+    c.fillStyle = '#e8b52c'; c.fillRect(0, 0, w, h); for (let k = 0; k < 24; k++) { c.fillStyle = ['#c1272d', '#1f6f8b', '#fff', '#2f7d55'][k % 4]; c.beginPath(); c.moveTo(k * 44, 0); c.lineTo(k * 44 + 44, 0); c.lineTo(k * 44 + 22, 58); c.fill() } write('শীতের মেলা', w / 2, 190, 170, '#9e1b22', HAND, 400); write('বই, গান আর নলেন গুড়', w / 2, 330, 70, '#2a1a10', BN, 700); write('Winter fair, all of January', w / 2, 430, 54, '#1f4d6b', BN, 700) })
+  const guide = (i: number, bn: string, en: string) => cell(56 + i, (w, h) => { c.fillStyle = '#0b6b3a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(12, 12, w - 24, h - 24); c.lineWidth = 16; c.beginPath(); c.moveTo(72, 196); c.lineTo(72, 72); c.moveTo(40, 106); c.lineTo(72, 66); c.lineTo(104, 106); c.stroke(); write(bn, 306, 92, 76, '#fff', BN, 700, 370); write(en, 306, 178, 60, '#fff', BN, 700, 370) })
+  ;[['পার্ক সার্কাস', 'Park Circus'], ['এসপ্ল্যানেড', 'Esplanade'], ['সায়েন্স সিটি', 'Science City'], ['বিমানবন্দর', 'Airport'], ['সল্টলেক', 'Salt Lake'], ['নিউ টাউন', 'New Town']].forEach(([a, b], i) => guide(i, a, b))
+  cell(62, (w, h) => { c.fillStyle = '#1d6fb8'; c.fillRect(0, 0, w, h); write('মা', w / 2, h / 2 + 8, 210, '#fff', BN, 800) })
+  cell(63, (w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.strokeStyle = '#c1272d'; c.lineWidth = 26; c.beginPath(); c.arc(128, 128, 96, 0, 7); c.stroke(); write('40', 128, 134, 104, '#111', BN, 800, 150); write('ধীরে চলুন', 380, 128, 62, '#1b3f86', BN, 800, 230) })
   const t = new THREE.CanvasTexture(c.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; return t
 }
-export const signUV = (i: number) => { const x = (i % 4) / 4, y = Math.floor(i / 4) / 8, e = 0.003; return [x + e, y + 0.125 - e, x + 0.25 - e, y + e] }
+export const signUV = (i: number) => { const x = (i % 4) / 4, y = Math.floor(i / 4) / 16, e = 0.003; return [x + e, y + 0.0625 - e / 2, x + 0.25 - e, y + e / 2] }
+/** The six big hoardings, two across, on the lower half of the sheet. */
+export const boardUV = (i: number) => { const x = (i % 2) / 2, y = 0.5 + Math.floor((i % 6) / 2) / 8, e = 0.002; return [x + e, y + 0.125 - e, x + 0.5 - e, y + e] }
+/** Green direction boards and small road signs, below them. */
+export const guideUV = (i: number) => signUV(56 + i)
 
 export function leafCard(kind: 'broad' | 'needle' | 'palm') {
   reseed(kind.length * 7); const n = 256, c = ctx(n, n)

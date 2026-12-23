@@ -6,6 +6,8 @@ export interface Edge {
   w: number; walk: number; cls: string; name: string; bn: string; oneway: boolean
   /** Height at each point, for flyovers and bridges. */
   y?: Float32Array
+  /** On a divided road: how far to the right the middle of the other carriageway is at each point, or 0 where it goes its own way. */
+  gap?: Float32Array
 }
 export interface Building { pts: Float32Array; h: number; x: number; z: number; r: number; seed: number; style?: string }
 interface Solid { p: Float32Array; top: number }
@@ -15,7 +17,9 @@ export interface TileData { r: number[][][]; w: number[][][]; g: number[][][]; p
 export interface Hit { edge: Edge; d: number; s: number; x: number; z: number; dx: number; dz: number; side: number }
 interface Raw {
   source: 'osm' | 'hand'; tile: number; block: number; blocks: string[]; bounds: [number, number, number, number]; nodes: [number, number][]
-  edges: { a: number; b: number; p: number[]; w: number; k: number; c: string; n?: string; nb?: string; o?: number; y?: number[] }[]
+  edges: { a: number; b: number; p: number[]; w: number; k: number; c: string; n?: string; nb?: string; o?: number; y?: number[]; m?: number[] }[]
+  /** Real bus stops, and trees that mappers counted one by one. */
+  stops?: [number, number][]; trees?: [number, number][]
   green: number[][]; river: number[][]; ponds: number[][]; tram: number[][]; metro: number[][]; places: Place[]
 }
 /** Ground and buildings for one square of the city. n is a building's number, the same however the city is loaded. */
@@ -55,7 +59,7 @@ export class City {
   readonly edges: Edge[]; readonly nodes: [number, number][]; readonly buildings: Building[] = []; readonly places: Place[]
   readonly tiles: Record<string, TileData> = {}; readonly tile: number; readonly block: number; readonly blocks: string[]; readonly bounds: [number, number, number, number]
   readonly green: Float32Array[]; readonly river: Float32Array[]; readonly ponds: Float32Array[]; readonly tram: Float32Array[]; readonly metro: Float32Array[]
-  readonly links: number[][]; readonly source: string
+  readonly links: number[][]; readonly source: string; readonly stops: [number, number][]; readonly planted: [number, number][]
   readonly nodeR: number[]
   /** Which signalled junction a node belongs to, or -1. Divided roads meet at several nodes that share one signal. */
   readonly signalOf: Int32Array; readonly signals: { x: number; z: number; ref: number }[] = []
@@ -64,7 +68,7 @@ export class City {
   private solidGrid = new Grid<Solid>(30); private greens: Poly[]; private rivers: Poly[]; private pools: Poly[]
 
   constructor(raw: Raw) {
-    this.source = raw.source; this.nodes = raw.nodes; this.places = raw.places
+    this.source = raw.source; this.stops = raw.stops ?? []; this.planted = raw.trees ?? []; this.nodes = raw.nodes; this.places = raw.places
     this.tile = raw.tile; this.block = raw.block; this.blocks = raw.blocks; this.bounds = raw.bounds
     this.green = raw.green.map(metres); this.river = raw.river.map(metres); this.ponds = raw.ponds.map(metres); this.tram = raw.tram.map(metres); this.metro = raw.metro.map(metres)
     this.greens = this.green.map(boxed); this.rivers = this.river.map(boxed); this.pools = this.ponds.map(boxed)
@@ -72,7 +76,7 @@ export class City {
     this.edges = raw.edges.map((r, id) => {
       const pts = metres(r.p), cum = new Float32Array(pts.length / 2)
       for (let i = 1; i < cum.length; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1])
-      const e: Edge = { id, a: r.a, b: r.b, pts, cum, len: cum[cum.length - 1], w: r.w, walk: r.k, cls: r.c, name: r.n ?? '', bn: r.nb ?? '', oneway: !!r.o, y: r.y && metres(r.y) }
+      const e: Edge = { id, a: r.a, b: r.b, pts, cum, len: cum[cum.length - 1], w: r.w, walk: r.k, cls: r.c, name: r.n ?? '', bn: r.nb ?? '', oneway: !!r.o, y: r.y && metres(r.y), gap: r.m && metres(r.m) }
       this.links[r.a].push(id); this.links[r.b].push(id)
       const m = 24
       for (let i = 0; i + 1 < cum.length; i++) {
@@ -182,6 +186,9 @@ export class City {
     out.x = p[k - 2] + (p[k] - p[k - 2]) * t; out.z = p[k - 1] + (p[k + 1] - p[k - 1]) * t
     out.y = e.y ? e.y[i - 1] + (e.y[i] - e.y[i - 1]) * t : 0; return out
   }
+
+  /** How far off the other carriageway is, s metres along. */
+  gapAt(e: Edge, s: number) { if (!e.gap) return 0; const c = e.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; const a = e.gap[i - 1], b = e.gap[i]; return a && b ? a + (b - a) * Math.max(0, Math.min(1, (s - c[i - 1]) / (c[i] - c[i - 1] || 1))) : 0 }
 
   /** The nearest street, however far off it is. */
   closest(x: number, z: number): Hit | null {

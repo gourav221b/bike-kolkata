@@ -2,6 +2,7 @@ import { type City, type Edge, hash } from '../core/city'
 import { VLEN, type VType } from '../render/vehicles'
 import type { Bike } from '../core/bike'
 import { isKid } from '../render/people'
+import { type Mix, sideOf } from '../core/survey'
 
 interface Car { t: VType; e: Edge; dir: number; s: number; off: number; lane: number; v: number; top: number; x: number; y: number; z: number; rise: number; h: number; seed: number; turn: null | { y0: number; y1: number; p: number[]; u: number; len: number; next: Edge; dir: number; lane: number }; wait: number; horn: number
   /** After a knock: how far it was shoved off its line, how fast it is still sliding, and how long it stays put. */
@@ -17,6 +18,26 @@ export function signal(c: City, node: number, edge: Edge, time: number): 'go' | 
   return on ? (left < 2.5 ? 'slow' : 'go') : 'stop'
 }
 
+/** What is on the road, out of a hundred, in each sort of place. */
+const MIX: Record<Mix, [VType, number][]> = {
+  town: [['taxi', 25], ['car', 17], ['nano', 6], ['auto', 12], ['bluebus', 7], ['bus', 3], ['rickshaw', 4], ['cyclerick', 4], ['scooter', 9], ['motorbike', 11], ['lorry', 2]],
+  work: [['taxi', 14], ['car', 26], ['nano', 8], ['auto', 16], ['bluebus', 5], ['bus', 3], ['cyclerick', 6], ['scooter', 9], ['motorbike', 11], ['lorry', 2]],
+  calm: [['taxi', 7], ['car', 34], ['nano', 10], ['auto', 14], ['bluebus', 1], ['cyclerick', 13], ['scooter', 11], ['motorbike', 10]],
+  express: [['taxi', 18], ['car', 37], ['nano', 8], ['auto', 3], ['bluebus', 6], ['bus', 4], ['scooter', 7], ['motorbike', 13], ['lorry', 4]],
+}
+/** Traffic is kept within this many metres of the rider, so that it is as thick as it should be where it can be seen. */
+const AFAR = 245
+const BIG = new Set<VType>(['bus', 'bluebus', 'lorry']), SLOW = new Set<VType>(['rickshaw', 'cyclerick', 'auto', 'lorry'])
+/** Draws a vehicle that belongs on this street: no buses down lanes, nothing slow up on a flyover. */
+function drawn(e: Edge, r: number): VType { const l = MIX[sideOf(e).mix].filter(([t]) => !(BIG.has(t) && (e.w < 7 || !/trunk|primary|secondary|tertiary/.test(e.cls))) && !(e.y && SLOW.has(t))); let k = r * l.reduce((s, [, n]) => s + n, 0); for (const [t, n] of l) if ((k -= n) < 0) return t; return 'car' }
+
+/** Picks from a list in proportion to a weight worked out once for each entry. */
+class Draw<T> {
+  private sum: number[] = []; private list: T[] = []
+  fill(l: T[], weigh: (v: T) => number) { this.list = []; this.sum = []; let s = 0; for (const v of l) { const w = weigh(v); if (w <= 0) continue; this.list.push(v); this.sum.push((s += w)) } }
+  pick(r: number): T | undefined { const s = this.sum, x = r * (s[s.length - 1] ?? 0); let a = 0, b = s.length - 1; while (a < b) { const m = (a + b) >> 1; if (s[m] > x) b = m; else a = m + 1 } return this.list[a] }
+}
+
 export class Traffic {
   cars: Car[] = []; trams: { line: Float32Array; cum: number[]; s: number; dir: number; v: number; hold: number; x: number; z: number; h: number }[] = []; honks: Honk[] = []
   private q = 1; private R = () => hash(this.q++ * 5.13)
@@ -27,17 +48,18 @@ export class Traffic {
   private offset(e: Edge, lane: number) { const { U, n } = this.lanes(e); return e.oneway ? U / 2 - ((n - 1 - Math.min(lane, n - 1)) + 0.5) * U / n - (e.w > 8 ? 1 : 0) : ((Math.min(lane, n - 1) + 0.5) * U) / n }
   /** Point on an edge, driving on the left. */
   private spot(e: Edge, dir: number, s: number, off: number) { const p = this.c.at(e, dir > 0 ? s : e.len - s), dx = p.dx * dir, dz = p.dz * dir; return { x: p.x + dz * off, z: p.z - dx * off, dx, dz, y: p.y } }
-  private near: Edge[] = []; private scan = 0
+  /** How full the roads are here, 0 to 1. */
+  busy = 1; private near: Edge[] = []; private scan = 0; private draw = new Draw<Edge>()
   private spawn(px: number, pz: number, near: number) {
     for (let k = 0; k < 14; k++) {
-      const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e || e.len < 30 || this.R() > e.w / 18) continue; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
-      if (d < near || d > 330 || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
-      const r = this.R(), t: VType = e.w > 10 && r < 0.035 ? 'bus' : e.w > 8 && r < 0.115 ? 'bluebus' : e.w > 10 && r < 0.145 ? 'lorry' : r < 0.46 ? 'taxi' : r < 0.56 ? 'car' : r < 0.65 ? 'nano' : r < 0.8 ? 'auto' : e.w < 12 && r < 0.83 ? 'rickshaw' : r < 0.87 ? 'cyclerick' : r < 0.93 ? 'scooter' : 'motorbike'
+      const e = this.draw.pick(this.R()); if (!e) return; const s = 8 + this.R() * (e.len - 16), dir = e.oneway ? 1 : this.R() < 0.5 ? 1 : -1, lane = Math.floor(this.R() * this.lanes(e).n), p = this.spot(e, dir, s, this.offset(e, lane)), d = Math.hypot(p.x - px, p.z - pz)
+      if (d < near || d > AFAR || this.R() < (d - 60) / (AFAR * 1.3) || this.cars.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 12)) continue
+      const t = drawn(e, this.R())
       this.cars.push({ t, e, dir, s, lane, off: this.offset(e, lane), v: 4, top: (t === 'rickshaw' ? 1.9 : t === 'cyclerick' ? 3.4 : t === 'lorry' ? 6.8 : t === 'bus' || t === 'bluebus' ? 7.5 : t === 'auto' ? 7 : t === 'motorbike' ? 9.5 : 8.5) * (0.85 + this.R() * 0.35) * (e.w < 9 ? 0.75 : 1), x: p.x, y: p.y, z: p.z, rise: 0, h: Math.atan2(p.dx, p.dz), seed: this.R(), turn: null, wait: 0, horn: 0, ox: 0, oz: 0, oh: 0, wx: 0, wz: 0, spun: 0, hold: 0, fall: 0, over: 1, tilt: 0, give: 0, aside: 0 }); return
     }
   }
   step(dt: number, time: number, me: { x: number; y: number; z: number; vx: number; vz: number }, horn = 0, heading = 0) {
-    const c = this.c, hs = Math.sin(heading), hc = -Math.cos(heading); this.honks.length = 0; if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 300) } this.cars = this.cars.filter((o) => Math.hypot(o.x - me.x, o.z - me.z) < 360); for (let k = 0; k < 4 && this.cars.length < this.max; k++) this.spawn(me.x, me.z, time < 2 ? 25 : 120)
+    const c = this.c, hs = Math.sin(heading), hc = -Math.cos(heading); this.honks.length = 0; if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, AFAR); let l = 0, k = 0; for (const e of this.near) if (e.w > 6) { l += e.len * e.w; k += e.len * e.w * sideOf(e).cars } this.busy = Math.min(1, 0.22 + (l ? k / l : 1) * 0.8); this.draw.fill(this.near, (e) => (e.len < 30 ? 0 : e.len * Math.max(0.6, e.w - 4.5) * sideOf(e).cars)) } this.cars = this.cars.filter((o) => Math.hypot(o.x - me.x, o.z - me.z) < AFAR + 35); for (let k = 0; k < 4 && this.cars.length < this.max * this.busy; k++) this.spawn(me.x, me.z, time < 2 || this.cars.length < this.max * this.busy * 0.4 ? 25 : 120)
     for (const o of this.cars) {
       const L = VLEN[o.t] / 2, fx = Math.sin(o.h), fz = Math.cos(o.h)
       // Anything in front of a horn, going the same way, keeps left and lets you by.
@@ -56,7 +78,7 @@ export class Traffic {
         if (T.u >= 1) { o.e = T.next; o.dir = T.dir; o.lane = T.lane; o.off = this.offset(o.e, o.lane); const n2 = o.dir > 0 ? o.e.a : o.e.b; o.s = Math.min(o.e.len * 0.5, c.nodeR[n2] + 4); o.turn = null }
       } else {
         o.s += o.v * dt; if (o.s >= stopAt) {
-          const opts = c.links[node].map((i) => c.edges[i]).filter((e) => e !== o.e && !(e.oneway && e.a !== node) && e.len > 2 && ((o.t !== 'bus' && o.t !== 'bluebus' && o.t !== 'lorry') || e.w > 7.5)); if (!opts.length) { o.x = 1e6; continue }
+          const opts = c.links[node].map((i) => c.edges[i]).filter((e) => e !== o.e && !(e.oneway && e.a !== node) && e.len > 2 && ((o.t !== 'bus' && o.t !== 'bluebus' && o.t !== 'lorry') || e.w >= 6.8) && !(e.y && SLOW.has(o.t) && o.t !== 'lorry')); if (!opts.length) { o.x = 1e6; continue }
           const like = (e: Edge) => { const q = c.at(e, e.a === node ? Math.min(6, e.len / 2) : Math.max(e.len - 6, e.len / 2)), k = e.a === node ? 1 : -1, dot = (q.dx * fx + q.dz * fz) * k; return e.w * e.w * Math.max(0.01, 1.05 + dot) ** 2 }; let r = this.R() * opts.reduce((s, e) => s + like(e), 0), next = opts[0]; for (const e of opts) { r -= like(e); if (r <= 0) { next = e; break } } const dir = next.a === node ? 1 : -1, lane = Math.min(o.lane, this.lanes(next).n - 1), s0 = Math.min(next.len * 0.5, c.nodeR[node] + 4), q = this.spot(next, dir, s0, this.offset(next, lane)), l = Math.hypot(q.x - o.x, q.z - o.z), k = l * 0.4
           o.turn = { y0: o.y, y1: q.y, p: [o.x, o.z, o.x + fx * k, o.z + fz * k, q.x - q.dx * k, q.z - q.dz * k, q.x, q.z], u: 0, len: Math.max(2, l * 1.08), next, dir, lane }
         } else { const p = this.spot(o.e, o.dir, o.s, o.off + o.aside); o.x = p.x; o.z = p.z; if (o.e.y) { const a = c.at(o.e, Math.min(o.e.len, (o.dir > 0 ? o.s : o.e.len - o.s) + 2)).y; o.rise = ((a - p.y) / 2) * o.dir } else o.rise = 0; o.y = p.y; const h = Math.atan2(p.dx, p.dz), d = Math.atan2(Math.sin(h - o.h), Math.cos(h - o.h)); o.h += d * Math.min(1, dt * 6) }
@@ -105,13 +127,16 @@ interface Ped { e: Edge; side: number; s: number; dir: number; o: number; v: num
 export interface Cry { kind: 'hit' | 'curse' | 'hurt' | 'warn'; x: number; z: number; seed: number; dv: number }
 const PERSON = 62, GETUP = 3.4
 export class Walkers {
-  list: Ped[] = []; cries: Cry[] = []; private near: Edge[] = []; private scan = 0; private q = 9; private R = () => hash(this.q++ * 3.77)
+  list: Ped[] = []; cries: Cry[] = []; /** How crowded it is here, 0 to 1. */ busy = 1; private near: Edge[] = []; private draw = new Draw<Edge>(); private scan = 0; private q = 9; private R = () => hash(this.q++ * 3.77)
   constructor(private c: City, public max: number) {}
+  /** How far out from the edge of the tar someone walks. Where there is no pavement worth the name, they share the road. */
+  private berth(e: Edge) { return e.walk > 1 ? 0.4 + this.R() * (e.walk - 0.7) : -0.45 + this.R() * 0.65 }
   private place(p: Ped) { const a = this.c.at(p.e, p.s), off = p.e.w / 2 + p.o; return [a.x - a.dz * off * p.side, a.z + a.dx * off * p.side, Math.atan2(a.dx * p.dir, a.dz * p.dir)] as const }
   /** horn is how far ahead the bell or horn carries, in metres, or 0 when it is quiet. */
   step(dt: number, time: number, me: { x: number; z: number }, horn: number, bike?: Bike) {
-    const c = this.c; this.cries.length = 0; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 125); if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 105) }
-    for (let k = 0; k < 10 && this.list.length < this.max; k++) { const e = this.near[Math.floor(this.R() * this.near.length)]; if (!e) break; const s = 4 + this.R() * (e.len - 8), at = c.at(e, s), d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 118 || (time > 2 && d < 55) || e.walk < 0.9 || (e.walk < 3 && this.R() < 0.35)) continue; const p: Ped = { e, s, side: this.R() < 0.5 ? 1 : -1, dir: this.R() < 0.5 ? 1 : -1, o: 0.4 + this.R() * (e.walk - 0.7), v: 0.9 + this.R() * 0.6, ph: this.R() * 6, x: 0, z: 0, h: 0, seed: this.R(), idle: this.R() < 0.24, amp: 1, to: null, kid: false, fell: 0, y: 0, vx: 0, vy: 0, vz: 0, tx: 1, tz: 0, tilt: 0, cross: 0, sore: 0, flee: 0, tx2: 0, tz2: 0, stare: 0, deaf: 0, hop: 0 }; p.kid = isKid(p.seed);[p.x, p.z, p.h] = this.place(p); if (p.idle) p.h += this.R() * 5; this.list.push(p) }
+    const c = this.c; this.cries.length = 0; this.list = this.list.filter((p) => Math.hypot(p.x - me.x, p.z - me.z) < 125); if ((this.scan -= dt) < 0) { this.scan = 2; this.near = c.around(me.x, me.z, 105).filter((e) => !e.y); let l = 0, f = 0; for (const e of this.near) { l += e.len; f += e.len * sideOf(e).folk } this.busy = Math.min(1, 0.05 + (l ? f / l : 0) * 0.85); this.draw.fill(this.near, (e) => (e.len < 9 ? 0 : e.len * (0.6 + Math.min(3, e.walk)) * sideOf(e).folk)) }
+    const fresh = this.list.length < this.max * this.busy * 0.4 // just arrived: people are already about
+    for (let k = 0; k < 14 && this.list.length < this.max * this.busy; k++) { const e = this.draw.pick(this.R()); if (!e) break; const s = 4 + this.R() * (e.len - 8), at = c.at(e, s), d = Math.hypot(at.x - me.x, at.z - me.z); if (d > 118 || (time > 2 && d < (fresh ? 7 : 55)) || this.R() < d / 175) continue; const p: Ped = { e, s, side: e.gap || this.R() < 0.5 ? -1 : 1, dir: this.R() < 0.5 ? 1 : -1, o: this.berth(e), v: 0.9 + this.R() * 0.6, ph: this.R() * 6, x: 0, z: 0, h: 0, seed: this.R(), idle: this.R() < 0.24, amp: 1, to: null, kid: false, fell: 0, y: 0, vx: 0, vy: 0, vz: 0, tx: 1, tz: 0, tilt: 0, cross: 0, sore: 0, flee: 0, tx2: 0, tz2: 0, stare: 0, deaf: 0, hop: 0 }; p.kid = isKid(p.seed);[p.x, p.z, p.h] = this.place(p); if (p.idle) p.h += this.R() * 5; this.list.push(p) }
     const fast = bike && !bike.down ? Math.abs(bike.speed) : 0
     for (const p of this.list) {
       if (p.fell) { this.sprawl(p, dt); continue } p.sore = Math.max(0, p.sore - dt)
@@ -123,7 +148,7 @@ export class Walkers {
       if (p.stare) { p.stare = Math.max(0, p.stare - dt); p.amp *= 0.85; face(); continue }
       p.amp += ((p.idle && !p.to ? 0 : 1) - p.amp) * Math.min(1, dt * 6)
       if (!p.idle || p.to) { p.ph += dt * p.v * 4.7; if (p.to) { const dx = p.to[0] - p.x, dz = p.to[1] - p.z, l = Math.hypot(dx, dz); if (l < 0.3) p.to = null; else { p.x += (dx / l) * Math.min(l, p.v * 1.15 * dt); p.z += (dz / l) * Math.min(l, p.v * 1.15 * dt); p.h = Math.atan2(dx, dz) } } else {
-        p.s += p.v * p.dir * dt; if (p.s < 2 || p.s > p.e.len - 2) { const n = p.dir > 0 ? p.e.b : p.e.a, ls = c.links[n].filter((i) => c.edges[i].len > 12 && c.edges[i].walk > 0.9), ne = c.edges[ls[Math.floor(this.R() * ls.length)] ?? p.e.id]; p.e = ne; p.dir = ne.a === n ? 1 : -1; p.s = p.dir > 0 ? Math.min(ne.len / 2, c.nodeR[n] + 3) : Math.max(ne.len / 2, ne.len - c.nodeR[n] - 3); p.o = 0.4 + this.R() * (ne.walk - 0.7); const best = [1, -1].map((side) => ({ side, q: this.place({ ...p, side }) })).sort((a, b) => Math.hypot(a.q[0] - p.x, a.q[1] - p.z) - Math.hypot(b.q[0] - p.x, b.q[1] - p.z))[this.R() < 0.75 ? 0 : 1]; p.side = best.side; p.to = [best.q[0], best.q[1]] } else [p.x, p.z, p.h] = this.place(p) } }
+        p.s += p.v * p.dir * dt; if (p.s < 2 || p.s > p.e.len - 2) { const n = p.dir > 0 ? p.e.b : p.e.a, ls = c.links[n].filter((i) => c.edges[i].len > 12 && !c.edges[i].y), ne = c.edges[ls[Math.floor(this.R() * ls.length)] ?? p.e.id]; p.e = ne; p.dir = ne.a === n ? 1 : -1; p.s = p.dir > 0 ? Math.min(ne.len / 2, c.nodeR[n] + 3) : Math.max(ne.len / 2, ne.len - c.nodeR[n] - 3); p.o = this.berth(ne); const best = (ne.gap ? [-1] : [1, -1]).map((side) => ({ side, q: this.place({ ...p, side }) })).sort((a, b) => Math.hypot(a.q[0] - p.x, a.q[1] - p.z) - Math.hypot(b.q[0] - p.x, b.q[1] - p.z))[ne.gap || this.R() < 0.75 ? 0 : 1]; p.side = best.side; p.to = [best.q[0], best.q[1]] } else [p.x, p.z, p.h] = this.place(p) } }
       if (d < 1.0 && (fast < HURTS || p.kid)) { const k = (1.0 - d) / (d || 1); p.x += (p.x - me.x) * k; p.z += (p.z - me.z) * k; if (!p.to && !p.idle) p.to = [p.x, p.z] }
     }
   }

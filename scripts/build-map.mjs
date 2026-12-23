@@ -1,8 +1,9 @@
 // Turns map data into public/data/city.json: a road graph, road and footpath
 // surfaces with real junction shapes, building footprints and open ground.
 // Streets, flyovers, paths and tram tracks are OpenStreetMap's; building outlines
-// come from Overture Maps. Most heights are missing there, so they are estimated.
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
+// come from Overture Maps. Road widths, storeys and the feel of each area come from
+// data/survey.json, unless a measured value is known.
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import Clip from 'clipper-lib'
 
@@ -17,6 +18,7 @@ const r1 = (v) => Math.round(v * 10) / 10
 let seed = 7
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
 
+const survey = read('data/survey.json'), zones = survey.zones.map((z) => ({ ...z, at: z.at.map(([lon, lat]) => proj(lat, lon)) })), zoneAt = (x, z) => zones.find((q) => inside(q.at, x, z)) ?? zones.find((q) => q.id === 'topsia')
 const WIDTH = { trunk: 22, primary: 16, secondary: 13, tertiary: 9, unclassified: 7, residential: 6.4, living_street: 5, pedestrian: 5, service: 4.6 }
 const WALK = { trunk: 3.5, primary: 3.6, secondary: 3.2, tertiary: 2.3, unclassified: 1.7, residential: 1.4, living_street: 0.9, pedestrian: 0.9, service: 0.7 }
 
@@ -24,9 +26,9 @@ const names = read('data/street-names.json'), areas = read('data/areas.json')
 const area = read('data/area.json').map(([lon, lat]) => proj(lat, lon)), nature = read('data/nature.json')
 /** The old centre of the map, where greens and river are drawn by hand and streets were checked against photographs. */
 const [cx0, cz1] = proj(22.5395, 88.3288), [cx1, cz0] = proj(22.5682, 88.3668), central = (x, z) => x > cx0 && x < cx1 && z > cz0 && z < cz1
-/** Sector V and New Town, where the glass is. */
-const zone = (a, b, c, d) => { const [x0, z1] = proj(b, a), [x1, z0] = proj(d, c); return (x, z) => x > x0 && x < x1 && z > z0 && z < z1 }, sector5 = zone(88.4255, 22.5655, 88.4405, 22.5845), newTown = zone(88.4440, 22.5650, 88.4900, 22.6150), modern = (x, z) => sector5(x, z) || newTown(x, z)
 const landmarkAt = landmarks.map((l) => ({ ...l, p: proj(l.lat, l.lon) }))
+/** What OpenStreetMap has since learnt about these streets: lanes, widths, storeys, trees and stops. */
+const facts = existsSync(at('data/street-facts.json')) ? read('data/street-facts.json') : { ways: {}, floors: [], trees: [], rows: [], spots: [], shops: [] }
 const src = fromOsm(read('data/osm-streets.json').ways)
 let { nodes, edges } = keepConnected(src)
 
@@ -59,7 +61,8 @@ function fromOsm(ways) {
   const nid = (key, p) => { if (!ids.has(key)) { ids.set(key, nodes.length); nodes.push(p) } return ids.get(key) }
   for (const r of roads) {
     if (r.back) { r.pts.reverse(); r.ids.reverse() }
-    const w = Math.max(4.4, Math.min(r.up && r.one ? (r.w.k.endsWith('_link') ? 6.8 : 8.8) : 24, Number.parseFloat(r.w.w) || (WIDTH[r.k] ?? 16) * (r.one && ['motorway', 'trunk', 'primary', 'secondary'].includes(r.k) ? 0.62 : 1) * (r.w.k.endsWith('_link') ? 0.8 : 1)))
+    const link = r.w.k.endsWith('_link'), main = ['motorway', 'trunk', 'primary', 'secondary'].includes(r.k), seen = survey.roads[r.name], fact = facts.ways[r.w.id] ?? {}, lanes = Number.parseFloat(fact.lanes)
+    const w = Math.max(3.4, Math.min(24, Number.parseFloat(fact.width) || (link ? 0 : (r.one ? seen?.wide : seen?.both ?? (seen?.wide && seen.wide * 1.7))) || (lanes ? lanes * (main ? 3.3 : 3) + (r.up || !main ? 0 : 0.8) : 0) || (r.up && r.one ? 7.4 : (WIDTH[r.k] ?? 16) * (r.one && main ? 0.62 : 1)) * (link ? 0.85 : 1)))
     let cur = [r.pts[0]], start = r.ids[0]
     for (let i = 1; i < r.pts.length; i++) {
       cur.push(r.pts[i])
@@ -213,33 +216,79 @@ function tree(a, b, type) { // outer rings with their holes
   }
   ;({ nodes, edges } = keepConnected({ nodes, edges: edges.filter((e) => !gone.has(e)) })); console.log(`  ${moved} streets moved out from under ramps, ${cut} left out`)
 }
+// ---------- divided roads ----------
+// Two one-way carriageways side by side are one road with a strip between them. Each point of a carriageway learns how far off
+// the middle of the other one is, always on its right hand, since we drive on the left. That also says how wide it can be.
+{
+  const one = edges.filter((e) => e.o && ['trunk', 'primary', 'secondary', 'tertiary'].includes(e.c)), CELL = 60, cells = new Map()
+  for (const e of one) { const p = [e.pts[0]], y = e.y && [e.y[0]]; for (let i = 1; i < e.pts.length; i++) { const a = e.pts[i - 1], b = e.pts[i], n = Math.max(1, Math.ceil(dist(a, b) / 20)); for (let k = 1; k <= n; k++) { p.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); if (y) y.push(e.y[i - 1] + (e.y[i] - e.y[i - 1]) * k / n) } } e.pts = p; if (y) e.y = y }
+  for (const e of one) for (let i = 1; i < e.pts.length; i++) { const a = e.pts[i - 1], b = e.pts[i]; for (let x = Math.floor((Math.min(a[0], b[0]) - 44) / CELL); x <= Math.floor((Math.max(a[0], b[0]) + 44) / CELL); x++) for (let z = Math.floor((Math.min(a[1], b[1]) - 44) / CELL); z <= Math.floor((Math.max(a[1], b[1]) + 44) / CELL); z++) { const k = x + ',' + z; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([e, i]) } }
+  let pairs = 0, spread = 0; const ends = new Map()
+  /** The way to the left at each point, shared by the pieces either side. */
+  const left = (p, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], l = dist(a, b) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l] }
+  for (const e of one) {
+    const far = e.y ? 15 : 42, m = e.pts.map((q, i) => {
+      const [lx, lz] = left(e.pts, i), u = [-lz, lx]; let best = 0
+      for (const [o, j] of cells.get(Math.floor(q[0] / CELL) + ',' + Math.floor(q[1] / CELL)) ?? []) {
+        if (o === e || !o.y !== !e.y) continue; const h = nearestOn([o.pts[j - 1], o.pts[j]], q), s = Math.hypot(...h.dir) || 1; if (h.d > far || (best && h.d >= best) || (h.dir[0] * u[0] + h.dir[1] * u[1]) / s > -0.9) continue
+        if ((h.p[0] - q[0]) * -u[1] + (h.p[1] - q[1]) * u[0] < h.d * 0.9 || (e.y && Math.abs(e.y[i] - (o.y[j - 1] + (o.y[j] - o.y[j - 1]) * h.t)) > 1.2)) continue; best = h.d
+      }
+      return best
+    })
+    const got = m.filter(Boolean).sort((a, b) => a - b); if (got.length < m.length * 0.5) continue
+    // One stray value between two good ones is a side street in the way.
+    for (let i = 1; i + 1 < m.length; i++) if (m[i - 1] && m[i + 1] && (!m[i] || Math.abs(m[i] - (m[i - 1] + m[i + 1]) / 2) > 4)) m[i] = (m[i - 1] + m[i + 1]) / 2
+    if (!e.y) e.w = Math.max(5.5, Math.min(e.w, got[got.length >> 2] - 1.3)); e.m = m; pairs++
+  }
+  // Flyover carriageways are drawn a little too close together in places. Ease each pair apart until there is room for the strip between.
+  for (const e of one) if (e.y && e.m) { const want = e.m.map((v) => (v ? Math.max(0, (e.w + 1 - v) / 2) : 0)); e.push2 = want; for (const [n, i] of [[e.a, 0], [e.b, e.pts.length - 1]]) { const [lx, lz] = left(e.pts, i); if (!ends.has(n)) ends.set(n, []); ends.get(n).push([lx * want[i], lz * want[i], want[i]]) } }
+  const nudge = new Map([...ends].map(([n, l]) => [n, [l.reduce((s, q) => s + q[0], 0) / l.length, l.reduce((s, q) => s + q[1], 0) / l.length, l.reduce((s, q) => s + q[2], 0) / l.length]]))
+  for (const e of edges) {
+    const A = nudge.get(e.a), B = nudge.get(e.b), n = e.pts.length - 1; if (!e.push2 && !A && !B) continue; const old = e.pts.map((p) => [...p])
+    if (e.push2) { e.pts = old.map((p, i) => { const [lx, lz] = left(old, i); return [p[0] + lx * e.push2[i], p[1] + lz * e.push2[i]] }); e.m = e.m.map((v, i) => (v ? v + 2 * e.push2[i] : 0)); spread++ }
+    // The ends follow the junction they share, and the points next to them ease across.
+    const run = (i) => dist(old[0], old[i]), all = run(n) || 1; for (const [N, at] of [[A, 0], [B, n]]) if (N) for (let i = 0; i <= n; i++) { const d = dist(old[at], old[i]), k = e.push2 ? (i === at ? 1 : 0) : Math.max(0, 1 - d / Math.min(40, all)); if (!k) continue; if (e.push2) e.pts[i] = [old[i][0] + N[0], old[i][1] + N[1]]; else e.pts[i] = [e.pts[i][0] + N[0] * k, e.pts[i][1] + N[1] * k] }
+    delete e.push2
+  }
+  for (const [n, d] of nudge) nodes[n] = [nodes[n][0] + d[0], nodes[n][1] + d[1]]
+  console.log(`  ${pairs} one-way pieces have another carriageway beside them, ${spread} on flyovers`)
+}
 /** The stretches of a street that are on, or nearly on, the ground. */
 const onGround = (e) => { if (!e.y) return [e.pts]; const out = []; let run = []; e.pts.forEach((p, i) => { if (e.y[i] < 0.45) run.push(p); else { if (run.length > 1) out.push(run); run = [] } }); if (run.length > 1) out.push(run); return out }
 if (process.argv.includes('--look')) process.exit(0)
 console.log(`OpenStreetMap: ${nodes.length} junctions, ${edges.length} street pieces`)
 // ---------- fit streets between the real walls ----------
 const outlines = JSON.parse(gunzipSync(readFileSync(at('data/buildings.json.gz')))).buildings.map((b) => ({ ...b, p: b.p.map(([lon, lat]) => proj(lat, lon)) }))
+// Heights measured from space, one per outline, how sure the satellites are of each, and buildings the outlines miss.
+const measured = existsSync(at('data/heights.json')) ? read('data/heights.json') : { h: [], sure: [], extra: [] }, said = facts.floors.map(([lon, lat, f, h]) => ({ p: proj(lat, lon), f, h })); let tall = 0, ghosts = 0
+/** Outlines drawn by a computer where nothing stands. People's own drawings are trusted unless the ground is plainly bare. */
+const ghost = (b, n) => !b.f && !b.n && (measured.sure[n] ?? 1) < (b.s === 'O' ? 0.04 : 0.22)
 {
   const W = 20, walls = new Map()
-  for (const b of outlines) b.p.forEach((a, i) => { const c = b.p[(i + 1) % b.p.length], n = Math.ceil(dist(a, c) / 1.5); for (let k = 0; k < n; k++) { const x = a[0] + (c[0] - a[0]) * k / n, z = a[1] + (c[1] - a[1]) * k / n, key = Math.floor(x / W) + ',' + Math.floor(z / W); if (!walls.has(key)) walls.set(key, []); walls.get(key).push([x, z]) } })
+  for (const [n, b] of outlines.entries()) if (!ghost(b, n)) b.p.forEach((a, i) => { const c = b.p[(i + 1) % b.p.length], n = Math.ceil(dist(a, c) / 1.5); for (let k = 0; k < n; k++) { const x = a[0] + (c[0] - a[0]) * k / n, z = a[1] + (c[1] - a[1]) * k / n, key = Math.floor(x / W) + ',' + Math.floor(z / W); if (!walls.has(key)) walls.set(key, []); walls.get(key).push([x, z]) } })
   const gap = (x, z) => { let d = 20; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of walls.get(Math.floor(x / W) + i + ',' + (Math.floor(z / W) + j)) ?? []) d = Math.min(d, dist(q, [x, z])); return d }
   let slim = 0
   for (const e of edges) {
-    e.k = WALK[e.c]; if (e.y) { e.k = 0.4; continue } const room = []
+    e.k = WALK[e.c]; if (e.y) { e.k = 0.4; continue } if (survey.roads[e.n]?.mix === 'express') e.k = 2.2; const room = []
     for (let i = 0; i + 1 < e.pts.length; i++) { const a = e.pts[i], b = e.pts[i + 1], n = Math.max(1, Math.ceil(dist(a, b) / 4)); for (let k = 0; k < n; k++) room.push(gap(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) }
-    const g = room.sort((a, b) => a - b)[Math.floor(room.length * 0.15)] - 0.15; if (g >= e.w / 2 + e.k) continue
-    const main = ['trunk', 'primary', 'secondary'].includes(e.c), least = main ? 7 : 3.2; e.k = Math.max(main ? 1.4 : 0.5, g - e.w / 2); if (g < e.w / 2 + e.k) e.w = Math.max(least, 2 * (g - e.k)); slim++
+    // Outlines traced from the air sit a metre or two out of place, so a road whose width is known only gives way a little.
+    const main = ['trunk', 'primary', 'secondary'].includes(e.c), known = survey.roads[e.n] ? 0.9 : main ? 0.72 : 0; room.sort((a, b) => a - b)
+    const g = room[Math.floor(room.length * (known ? 0.35 : 0.15))] - 0.15; if (g >= e.w / 2 + e.k) continue
+    const least = Math.max(main ? 7 : 3.2, e.w * known); e.k = Math.max(main ? 1.4 : 0.5, g - e.w / 2); if (g < e.w / 2 + e.k) e.w = Math.max(Math.min(least, e.w), 2 * (g - e.k)); slim++
   }
   console.log(`  ${slim} streets narrowed to fit between real walls`)
 }
+const turned = (p) => (Clip.Clipper.Orientation(p) ? p : [...p].reverse())
 // Rounding the inside corners of junctions: grow, then shrink.
 const grow = (paths, d) => { const co = new Clip.ClipperOffset(2, 0.06 * S), o = new Clip.Paths(); co.AddPaths(paths, Clip.JoinType.jtRound, Clip.EndType.etClosedPolygon); co.Execute(o, d * S); return o }
-const flatParts = edges.flatMap((e) => onGround(e).map((pts) => ({ pts, w: e.w, k: e.k })))
-let roadU = buffer(flatParts.map((e) => ({ pts: e.pts, hw: e.w / 2 })))
-roadU = grow(grow(roadU, 3.5), -3.5)
-const walkU = boolean(buffer(flatParts.map((e) => ({ pts: e.pts, hw: e.w / 2 + e.k }))), grow(roadU, 1.2), Clip.ClipType.ctUnion)
-const walkOnly = boolean(walkU, roadU, Clip.ClipType.ctDifference)
-
+lap('streets fitted')
+const flatParts = edges.flatMap((e) => onGround(e).map((pts) => ({ pts, w: e.w, k: e.k, m: e.m })))
+/** The same line, d metres to its right. */
+const shift = (pts, d) => pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = dist(a, b) || 1; return [p[0] - (b[1] - a[1]) / l * d, p[1] + (b[0] - a[0]) / l * d] })
+const lead = 0.4, paved = flatParts.map((e) => (e.m ? { pts: shift(e.pts, -(e.k - lead) / 2), hw: e.w / 2 + (e.k + lead) / 2 } : { pts: e.pts, hw: e.w / 2 + e.k }))
+// The strip between carriageways: paved if it is narrow, planted if there is room.
+const strips = { paved: [], planted: [] }
+for (const e of edges) if (e.m && !e.y) { const r = (i, d) => shift(e.pts, d)[i]; const near = shift(e.pts, e.w / 2 - 0.3), mid = e.pts.map((_, i) => (e.m[i] ? r(i, e.m[i] / 2 + 0.05) : null)); for (let i = 1; i < e.pts.length; i++) { if (!mid[i] || !mid[i - 1]) continue; const q = toC([near[i - 1], near[i], mid[i], mid[i - 1]]), gap = Math.min(e.m[i], e.m[i - 1]) - e.w; if (gap < 0.3) continue; strips[gap < 3.4 ? 'paved' : 'planted'].push(Clip.Clipper.Orientation(q) ? q : q.reverse()) } }
 // ---------- lookup ----------
 const CELL = 60, grid = new Map()
 edges.forEach((e, i) => {
@@ -270,14 +319,24 @@ const forecourt = (x, z) => x > 335 && x < 486 && z > -737 && z < -704
 function areaOf(p) { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2 }
 const wetBox = src.ponds.map((g) => ({ g, x0: Math.min(...g.map((p) => p[0])), x1: Math.max(...g.map((p) => p[0])), z0: Math.min(...g.map((p) => p[1])), z1: Math.max(...g.map((p) => p[1])) })), inPond = (x, z) => wetBox.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && inside(b.g, x, z))
 const buildings = []
-for (const b of outlines) {
+const everything = [...outlines, ...measured.extra.map((b) => ({ s: 'X', h: 0, p: b.p.map(([lon, lat]) => proj(lat, lon)), real: b.h }))]
+for (const [n, b] of everything.entries()) {
   const [cx, cz] = middle(b.p); if (!inBox(cx, cz, 40) || marks.some((m) => m.clear && dist(m.p, [cx, cz]) < m.clear) || src.river.some((g) => inside(g, cx, cz)) || (!central(cx, cz) && inPond(cx, cz))) continue
+  // Places drawn by hand need nothing added from the air.
+  if (b.real && marks.some((m) => dist(m.p, [cx, cz]) < Math.max(m.clear ?? 0, m.find) + 25)) continue
   // Satellite guesses out on open lawns are mostly tents, sightscreens and shadows.
   if (b.s !== 'O' && cx > -700 && central(cx, cz) && src.green.some((g) => inside(g, cx, cz))) continue
+  const real = b.real ?? measured.h[n] ?? 0, sure = b.real ? 1 : measured.sure[n] ?? 1
+  if (!b.real && ghost(b, n)) { ghosts++; continue }
   const whole = Math.abs(areaOf(b.p)), known = KNOWN[b.n], seen = UNNAMED.find(([x, z]) => inside(b.p, x, z))
-  for (const piece of boolean([toC(b.p)], near(cx, cz, b.p), Clip.ClipType.ctDifference)) {
-    const q = fromC(Clip.JS.Lighten(piece, 12)), A = Math.abs(areaOf(q)); if (q.length < 3 || A < 11 || A < whole * 0.12) continue
-    const guess = known?.[0] ?? b.f ?? (b.h ? Math.max(1, Math.round((b.h - 0.7) / 3.5)) : storeys(A, cx, cz, b)), f = seen?.[2] ?? (forecourt(cx, cz) ? 1 : guess); buildings.push({ p: q, h: f * 3.5 + 0.7, s: seen?.[3] ?? known?.[1] ?? (b.c === 'stadium' ? 'office' : modern(cx, cz) && f > 4 && A > 250 && b.c !== 'apartments' && rnd() < 0.6 ? 'glass' : undefined) })
+  // Shapes traced from the air can pinch to nothing in the middle: shrink and regrow them, so that what is left is solid.
+  const shape = b.real ? grow(grow([turned(toC(b.p))], b.p.length > 4 ? -2.6 : -1.4), b.p.length > 4 ? 2.6 : 1.4) : [toC(b.p)]
+  for (const piece of shape.length ? boolean(shape, near(cx, cz, b.p), Clip.ClipType.ctDifference) : []) {
+    const q = fromC(Clip.JS.Lighten(piece, b.real ? 60 : 12)), A = Math.abs(areaOf(q)); if (q.length < 3 || A < 11 || A < whole * 0.12) continue
+    // Storeys are 3.5 m in the game. Measured heights are kept as they are; anything lower than a hut is taken for a hut.
+    const told = b.f ? b.f * 3.4 + 1 : b.h || said.find((q) => Math.abs(q.p[0] - cx) < 60 && Math.abs(q.p[1] - cz) < 60 && inside(b.p, ...q.p))?.h, f = seen?.[2] ?? (forecourt(cx, cz) ? 1 : known?.[0]); let h
+    if (f) h = f * 3.5 + 0.7; else if (real > 1.8 && sure > 0.25) { tall++; h = Math.max(2.8, b.f && b.f * 3 > real * 1.35 ? told : real) } else h = told || storeys(A, cx, cz, b, n) * 3.5 + 0.7
+    buildings.push({ p: q, h, s: seen?.[3] ?? known?.[1] ?? (b.c === 'stadium' ? 'office' : undefined) })
   }
 }
 /** Street surfaces that could overlap this building: whole-city polygons would be far too slow. */
@@ -287,30 +346,30 @@ function near(x, z, p) {
   const lines = [...hits].map((i) => edges[i]).filter((e) => nearestOn(e.pts, [x, z]).d < R + e.w / 2 + 1).map((e) => ({ pts: e.pts, hw: e.w / 2 + (e.w < 4 ? 1.05 : 0.35) }))
   return lines.length ? buffer(lines) : []
 }
-/** A likely number of storeys, from the size of the plot and the part of town. */
-function storeys(A, x, z, b) {
-  if (!central(x, z)) {
-    const s = rnd(), towers = ['apartments', 'residential'].includes(b.c), office = ['office', 'commercial', 'university', 'hospital', 'hotel', 'retail', 'industrial'].includes(b.c)
-    if (A < 45) return 1 + Math.floor(s * 1.5)
-    if (sector5(x, z)) return A < 160 ? 2 + Math.floor(s * 3) : A < 420 ? 4 + Math.floor(s * 5) : 6 + Math.floor(s * s * 13)
-    if (newTown(x, z)) return A < 150 ? 1 + Math.floor(s * 3) : towers || (A > 260 && A < 1100 && s > 0.35) ? 8 + Math.floor(rnd() * 13) : office ? 5 + Math.floor(s * 8) : A < 260 ? 3 + Math.floor(s * 3) : 3 + Math.floor(s * 6)
-    return A < 110 ? 1 + Math.floor(s * 2.8) : A < 260 ? 2 + Math.floor(s * 3) : A < 900 ? 3 + Math.floor(s * 5) + (s > 0.9 ? 8 : 0) : 2 + Math.floor(s * 4)
-  }
-  const s = rnd(), office = x > -40 && x < 950 && z > -260 && z < 1250, inPark = src.green.some((g) => inside(g, x, z))
-  if (inPark) return A > 400 ? 2 + Math.floor(s * 2) : 1 + Math.floor(s * 1.3)
-  if (A < 38) return 1 + Math.floor(s * 1.7)
-  if (A < 100) return 2 + Math.floor(s * 2.4)
-  if (A < 260) return 3 + Math.floor(s * (office ? 4 : 2.8))
-  if (office && s > 0.62) return 7 + Math.floor(rnd() * 8)
-  return 3 + Math.floor(s * 4)
+/** A likely number of storeys, from the size of the plot and the part of town. The same building always gets the same answer. */
+function storeys(A, x, z, b, n) {
+  const roll = (k) => { const s = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s) }, q = zoneAt(x, z), use = b.c, size = A < 60 ? 0 : A < 160 ? 1 : A < 420 ? 2 : A < 1200 ? 3 : 4, [p, t0, t1, least] = q.tower
+  if (['house', 'detached'].includes(use)) return 1 + Math.floor(roll(1) * 2.5); if (['roof', 'toilets', 'service', 'garage', 'shed'].includes(use)) return 1; if (['school', 'college', 'hospital'].includes(use)) return 2 + Math.floor(roll(1) * 3)
+  if (A >= least && A < 2600 && roll(2) < p * (use === 'apartments' || use === 'residential' ? 2 : 1)) return t0 + Math.floor(roll(3) * (t1 - t0 + 1))
+  if (central(x, z) && src.green.some((g) => inside(g, x, z))) return A > 400 ? 2 + Math.floor(roll(1) * 2) : 1 + Math.floor(roll(1) * 1.3)
+  const [lo, hi] = q.floors[size]; return lo + Math.floor((roll(1) * 0.7 + roll(4) * 0.3) * (hi - lo + 1))
 }
 lap('buildings')
 for (const b of buildings) if (areaOf(b.p) < 0) b.p.reverse()
 
 // ---------- open ground, plots and water ----------
-const waterU = boolean([...src.river, ...src.ponds].map(toC).map((p) => (Clip.Clipper.Orientation(p) ? p : [...p].reverse())), [], Clip.ClipType.ctUnion)
-const pathU = boolean(buffer(src.paths.map((pts) => ({ pts, hw: 1.3 }))), [...walkU, ...waterU], Clip.ClipType.ctDifference)
-const greenU = boolean(boolean([...src.green, ...src.parks].map(toC).map((p) => (Clip.Clipper.Orientation(p) ? p : [...p].reverse())), [], Clip.ClipType.ctUnion), [...walkU, ...waterU, ...pathU], Clip.ClipType.ctDifference)
+const boxC = (p) => { let x0 = 1e12, x1 = -1e12, y0 = 1e12, y1 = -1e12; for (const q of p) { x0 = Math.min(x0, q.X); x1 = Math.max(x1, q.X); y0 = Math.min(y0, q.Y); y1 = Math.max(y1, q.Y) } return { p, x0, x1, y0, y1 } }
+const shapes = { water: [...src.river, ...src.ponds].map(toC).map(turned).map(boxC), green: [...src.green, ...src.parks].map(toC).map(turned).map(boxC), paved: strips.paved.map(boxC), planted: strips.planted.map(boxC) }
+/** The stretches of each line that come near a rectangle. */
+const passing = (list, [x0, z0, x1, z1], m) => list.flatMap((l) => { const out = []; let run = null; for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i], g = l.hw + m; if (Math.max(a[0], b[0]) > x0 - g && Math.min(a[0], b[0]) < x1 + g && Math.max(a[1], b[1]) > z0 - g && Math.min(a[1], b[1]) < z1 + g) { if (run) run.push(b); else out.push(run = [a, b]) } else run = null } return out.map((pts) => ({ pts, hw: l.hw })) })
+const roadLines = flatParts.map((e) => ({ pts: e.pts, hw: e.w / 2 })), pathLines = src.paths.map((pts) => ({ pts, hw: 1.3 }))
+/** Tar, pavements and grass for one square of the city, worked out with a margin round it so that it meets its neighbours. */
+function surfaces(box) {
+  const M = 24, [x0, z0, x1, z1] = box, frame = [toC([[x0 - M, z0 - M], [x1 + M, z0 - M], [x1 + M, z1 + M], [x0 - M, z1 + M]])], near = (l) => { const h = l.filter((s) => s.x1 > (x0 - M) * S && s.x0 < (x1 + M) * S && s.y1 > (z0 - M) * S && s.y0 < (z1 + M) * S).map((s) => s.p); return h.length ? boolean(h, frame, Clip.ClipType.ctIntersection) : [] }
+  const { ctUnion, ctDifference } = Clip.ClipType, lines = passing(roadLines, box, M), road = lines.length ? grow(grow(buffer(lines), 3.5), -3.5) : [], walk = lines.length ? boolean([...buffer(passing(paved, box, M)), ...near(shapes.paved)], grow(road, 1.2), ctUnion) : [], only = walk.length ? boolean(walk, road, ctDifference) : []
+  const water = near(shapes.water), ways = passing(pathLines, box, M), path = ways.length ? boolean(buffer(ways), [...walk, ...water], ctDifference) : [], lawns = [...near(shapes.green), ...near(shapes.planted)], green = lawns.length ? boolean(boolean(lawns, [], ctUnion), [...walk, ...water, ...path], ctDifference) : []
+  return [road, only, green, [...walk, ...green, ...water]]
+}
 
 // ---------- write ----------
 const TILE = 160, tiles = {}
@@ -318,18 +377,18 @@ const xs = nodes.map((n) => n[0]), zs = nodes.map((n) => n[1])
 const b = [Math.min(...xs) - 60, Math.min(...zs) - 60, Math.max(...xs) + 60, Math.max(...zs) + 60]
 const flat = (rings) => rings.map((r) => r.flatMap((q) => [Math.round(q.X / 10), Math.round(q.Y / 10)])) // decimetres
 const square = (i, j, s) => [toC([[i * s, j * s], [(i + 1) * s, j * s], [(i + 1) * s, (j + 1) * s], [i * s, (j + 1) * s]])]
-const cut = (set, sq) => boolean(set, sq, Clip.ClipType.ctIntersection), layers = [roadU, walkOnly, greenU, [...walkU, ...greenU, ...waterU]]
-// Clip to big blocks first, then to tiles: far quicker than cutting tiles from the whole city.
+const cut = (set, sq) => boolean(set, sq, Clip.ClipType.ctIntersection)
+// A square kilometre or so at a time: far quicker than cutting tiles from the whole city.
 const ringed = [...area, area[0]]
 const walkDown = (sets, i, j, s) => {
   if ((i + 1) * s < b[0] || i * s > b[2] || (j + 1) * s < b[1] || j * s > b[3]) return
   const cx = (i + 0.5) * s, cz = (j + 0.5) * s, reach = s * 0.72 + 70; if (!inside(area, cx, cz) && nearestOn(ringed, [cx, cz]).d > reach) return
-  const sq = square(i, j, s)
-  if (s > TILE) { const next = sets.map((q) => (q.length ? cut(q, sq) : q)); for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) walkDown(next, i * 2 + x, j * 2 + y, s / 2); return }
+  const sq = square(i, j, s); if (s === TILE * 4) sets = surfaces([i * s, j * s, (i + 1) * s, (j + 1) * s])
+  if (s > TILE) { const next = s > TILE * 4 ? null : sets.map((q) => (q.length ? cut(q, sq) : q)); for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) walkDown(next, i * 2 + x, j * 2 + y, s / 2); return }
   const [r, w, g] = sets.slice(0, 3).map((q) => (q.length ? tree(q, sq, Clip.ClipType.ctIntersection).map(flat) : []))
   tiles[i + ',' + j] = { r, w, g, p: tree(sq, sets[3], Clip.ClipType.ctDifference).map(flat) }
 }
-for (let i = -1; i < 4; i++) for (let j = -3; j < 2; j++) walkDown(layers, i, j, TILE * 32)
+for (let i = -1; i < 4; i++) for (let j = -3; j < 2; j++) walkDown(null, i, j, TILE * 32)
 lap('tiles')
 const pack = (p) => p.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)])
 // Streets, water and parks come in one file. Ground and buildings are split into blocks that load as the rider gets near.
@@ -339,11 +398,14 @@ buildings.forEach((q, n) => { const [x, z] = middle(q.p); blockOf(Math.floor(x /
 const city = {
   source: 'osm', tile: TILE, block: BLOCK, bounds: b.map(Math.round), blocks: Object.keys(blocks),
   nodes: nodes.map((n) => n.map(r1)),
-  edges: edges.map((e) => ({ a: e.a, b: e.b, p: pack(e.pts), w: r1(e.w), k: r1(e.k), c: e.c, n: e.n || undefined, nb: e.nb || undefined, o: e.o ? 1 : undefined, y: e.y?.map((v) => Math.round(v * 10)) })),
+  edges: edges.map((e) => ({ a: e.a, b: e.b, p: pack(e.pts), w: r1(e.w), k: r1(e.k), c: e.c, n: e.n || undefined, nb: e.nb || undefined, o: e.o ? 1 : undefined, y: e.y?.map((v) => Math.round(v * 10)), m: e.m?.map((v) => Math.round(v * 10)) })),
   green: [...src.green, ...src.parks].map(pack), river: src.river.map(pack), ponds: src.ponds.map(pack), tram: src.tram.map(pack), metro: src.metro.map(pack),
+  stops: facts.spots.filter((q) => q[2] === 'bus_stop').map(([lon, lat]) => proj(lat, lon).map(r1)),
+  trees: [...facts.trees.map(([lon, lat]) => proj(lat, lon)), ...facts.rows.flatMap((row) => { const p = row.map(([lon, lat]) => proj(lat, lon)), out = []; for (let i = 1; i < p.length; i++) { const n = Math.max(1, Math.round(dist(p[i - 1], p[i]) / 9)); for (let k = 0; k < n; k++) out.push([p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k / n, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k / n]) } return out })].filter(([x, z]) => inside(area, x, z)).map((q) => q.map(r1)),
   places: marks.map(({ id, name, bn, line, find, p }) => ({ id, name, bn, line, find, x: r1(p[0]), z: r1(p[1]) })),
 }
 rmSync(at('public/data'), { recursive: true, force: true }); mkdirSync(at('public/data/blocks'), { recursive: true })
 let total = 0; const save = (f, o) => { const t = JSON.stringify(o); total += t.length; writeFileSync(at('public/data/' + f), t) }
 save('city.json', city); for (const [k, v] of Object.entries(blocks)) save(`blocks/${k}.json`, v)
+console.log(`${tall} of the heights were measured, ${ghosts} outlines had nothing standing there, ${measured.extra.length} buildings added from the air`)
 console.log(`${buildings.length} buildings, ${Object.keys(tiles).length} tiles in ${Object.keys(blocks).length} blocks, ${(total / 1e6).toFixed(2)} MB`)

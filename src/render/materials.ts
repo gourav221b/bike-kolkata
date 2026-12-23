@@ -50,7 +50,7 @@ export function groundMaterial(aniso: number) {
         float big=vn(vWp.xz*.045)*.6+vn(vWp.xz*.21)*.4; tc*=mix(.8,1.16,big); float rgh=.96;
         if(kd<.5){ float oil=vn(vWp.xz*.33+9.); tc*=mix(1.,.72,smoothstep(.62,.8,oil)); rgh=mix(.9,.55,smoothstep(.66,.84,oil)); }
         if(kd>1.5&&kd<2.5){ float dry=vn(vWp.xz*.03+31.)*.65+vn(vWp.xz*.16+7.)*.35; tc=mix(tc,texture(tCol,vec3(vWp.xz/8.,3.)).rgb*vec3(1.06,.98,.86),smoothstep(.56,.72,dry)*.85); tc*=mix(vec3(.86,1.02,.74),vec3(1.1,1.,.8),vn(vWp.xz*.012)); }
-        if(kd>2.5&&kd<3.5&&vWp.x>3600.){ float wild=smoothstep(3600.,4300.,vWp.x)*smoothstep(.36,.56,vn(vWp.xz*.022+3.)*.7+vn(vWp.xz*.13)*.3); tc=mix(tc,texture(tCol,vec3(vWp.xz/6.5,2.)).rgb*mix(vec3(.8,.98,.68),vec3(1.05,.98,.74),vn(vWp.xz*.05)),wild*.85); }
+        if(kd>2.5&&kd<3.5){ float gr=vKind.y, wild=smoothstep(.78-gr*.62,.9-gr*.5,vn(vWp.xz*.031+3.)*.65+vn(vWp.xz*.17)*.35); tc*=vec3(1.04,.99,.9); tc=mix(tc,texture(tCol,vec3(vWp.xz/6.5,2.)).rgb*mix(vec3(.74,.96,.62),vec3(1.02,.98,.72),vn(vWp.xz*.05)),wild*.9); }
         if(kd>3.5&&kd<4.5){ float st=step(.5,fract(vKind.y*.5)); float worn=smoothstep(.3,.62,vn(vec2(vKind.y*3.,vWp.y*22.))*.6+vn(vWp.xz*1.3)*.5); tc=mix(tc*.8,mix(vec3(.82,.84,.82),vec3(.07,.22,.55),st),worn*.86); }
         if(kd>4.5&&kd<5.5){ float worn=vn(vWp.xz*5.)*.5+vn(vWp.xz*.8+3.)*.5; tc=mix(tc,vKind.y>.5?vec3(.86,.62,.12):vec3(.83,.82,.77),smoothstep(.26,.5,worn)*.85); }
         diffuseColor.rgb=tc; vec3 gd=texture(tDat,vec3(q,lay)).rgb;`)

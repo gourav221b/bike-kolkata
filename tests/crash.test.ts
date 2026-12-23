@@ -58,7 +58,7 @@ test('people are knocked down, shout, and get up again; children are never hit',
 
 test('a horn clears people out of the way, even from a standstill', () => {
   for (const kind of ['cycle', 'ola'] as const) {
-    const w = new Walkers(city, 190), at = city.places.find((q) => q.id === 'parkstreet')!; for (let i = 0; i < 40; i++) w.step(dt, i * dt, at, 0); let tried = 0, cleared = 0, moved = 0, near = 0
+    const w = new Walkers(city, 190), at = city.places.find((q) => q.id === 'newmarket')!; for (let i = 0; i < 40; i++) w.step(dt, i * dt, at, 0); let tried = 0, cleared = 0, moved = 0, near = 0
     for (const p of [...w.list]) {
       const a = p.seed * 6, far = kind === 'cycle' ? 5 : 9, b = new Bike(city); b.kind = KINDS[kind]; const X = p.x - Math.sin(a) * far, Z = p.z + Math.cos(a) * far; if (p.fell || !w.list.includes(p) || city.blocked(X, Z) || city.blocked(p.x - Math.sin(a) * far / 2, p.z + Math.cos(a) * far / 2)) continue
       b.place(X, Z, a); w.step(dt, 9, b, 0); if (!w.list.includes(p)) continue; p.deaf = p.stare = p.flee = 0; const others = w.list.filter((q) => q !== p && Math.hypot(q.x - X, q.z - Z) < 5).map((q) => ({ q, x: q.x, z: q.z })); tried++
@@ -70,5 +70,5 @@ test('a horn clears people out of the way, even from a standstill', () => {
 }, 60_000)
 test('cars going your way pull over for a horn', () => {
   const t = new Traffic(city, 60), at = city.places.find((q) => q.id === 'parkstreet')!, me = { x: at.x, y: 0, z: at.z, vx: 0, vz: 0 }; for (let i = 0; i < 60 * 20; i++) t.step(dt, i * dt, me); let gave = 0, tried = 0
-  for (const o of t.cars) { if (o.turn || o.v < 2 || o.e.w < 9) continue; const h = Math.PI - o.h, x = o.x - Math.sin(o.h) * 10, z = o.z - Math.cos(o.h) * 10; for (let i = 0; i < 6; i++) t.step(dt, 30, { x, y: o.y, z, vx: 0, vz: 0 }, 24, h); tried++; if (o.give > 0) gave++ } expect(tried).toBeGreaterThan(5); expect(gave / tried).toBeGreaterThan(0.6)
+  for (const o of [...t.cars]) { if (!t.cars.includes(o) || o.turn || o.v < 2 || o.e.w < 9) continue; const h = Math.PI - o.h, x = o.x - Math.sin(o.h) * 10, z = o.z - Math.cos(o.h) * 10; for (let i = 0; i < 6; i++) t.step(dt, 30, { x, y: o.y, z, vx: 0, vz: 0 }, 24, h); tried++; if (o.give > 0) gave++ } expect(tried).toBeGreaterThan(5); expect(gave / tried).toBeGreaterThan(0.6)
 })

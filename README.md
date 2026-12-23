@@ -29,18 +29,20 @@ Drag to look around. On a phone, use the on-screen stick and bell.
 Streets, one-way directions, flyovers, footpaths and tram tracks are real OpenStreetMap data, cut from a Humanitarian OpenStreetMap Team export of September 2025 (`data/osm-streets.json`, Open Database License).
 
 - **Building outlines are real**, from Overture Maps (`data/buildings.json.gz`, Open Database License): OpenStreetMap, Google Open Buildings and Microsoft combined.
-- **Most heights are estimated** from plot size and neighbourhood, because few are recorded. `KNOWN` in `scripts/build-map.mjs` sets storeys and finish for famous buildings, so add to it freely.
+- **Heights are measured** from space for about 19 buildings in 20 (`data/heights.json`, from Google's Open Buildings 2.5D Temporal, 2023, CC BY 4.0). The same data shows which outlines have nothing standing on them, and adds buildings the outlines miss. The rest are estimated from plot size and neighbourhood. `KNOWN` in `scripts/build-map.mjs` sets storeys and finish for famous buildings, so add to it freely.
+- **What each area and main road is like** is written down in `data/survey.json`: road widths, building styles, trees, railings, walls, hoardings, stalls, parked cars, and how busy it is with people and traffic. The map builder and the game both read it. To correct a street, change its line there. Park Street, Chowringhee, the Maa and AJC Bose flyovers, the Bypass and New Town were read off open street photographs on Mapillary; the other areas are general knowledge and could use checking.
+- **Lane counts, mapped trees and bus stops** (`data/street-facts.json`) are from OpenStreetMap.
 - **Most facades are invented.** Park Mansions, Queens Mansion, Stephen Court, the Metropolitan Building, both Asiatic Society buildings, Tata Centre, New Market and the Indian Museum are drawn after openly licensed photographs (listed in the credits). To add one, give it a finish in `KNOWN` or `UNNAMED` in `scripts/build-map.mjs`, a sheet in `src/render/paint.ts` and an entry in `OWN` in `src/render/tiles.ts`. Please don't trace Google Street View: its terms forbid it.
-- **Streets** are narrowed where the real walls leave less room than their class suggests.
+- **Streets** are narrowed where the real walls leave less room than their class suggests, except that roads with a known width keep nearly all of it.
 - The river bank and park edges (`data/areas.json`) are traced by hand, and landmark positions (`data/landmarks.json`) are placed by eye against the streets.
 
 The area covered is drawn in `scripts/area.py`. To add a neighbourhood, add a shape there, run both importers and build the map again.
 
 **Flyovers can be ridden.** `scripts/build-map.mjs` works out a height for every point of a raised street: it climbs from where it meets the ground no faster than a real ramp does, and arches over anything it crosses. Streets are moved out from under the solid part of a ramp. `City.height`, `City.deck` and `City.keep` in `src/core/city.ts` then hold a rider at the right level and behind the parapets.
 
-**The city loads as you ride.** Streets, water and parks are one file, `public/data/city.json`. Ground and buildings are split into 176 squares in `public/data/blocks`, which `src/core/blocks.ts` fetches as you get near. A square is only drawn once the ones around it have arrived, so nothing is built without knowing its neighbours.
+**The city loads as you ride.** Streets, water and parks are one file, `public/data/city.json`. Ground and buildings are split into 189 squares in `public/data/blocks`, which `src/core/blocks.ts` fetches as you get near. A square is only drawn once the ones around it have arrived, so nothing is built without knowing its neighbours.
 
-`npm run map:build` turns the source files into all of these. It takes about five minutes; add `-- --look` to check the streets and flyovers alone in half a minute. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first. For newer buildings, follow the note at the top of `scripts/import-buildings.py`.
+`npm run map:build` turns the source files into all of these. It takes about half a minute; add `-- --look` to check the streets and flyovers alone. To refresh the measured heights and street details, run `scripts/fetch-real.py` on your own machine, then `scripts/real-heights.py` and `scripts/real-streets.py` on the folder it makes. `scripts/compare.mjs` photographs the game from a driver's eye at real places, to hold beside street photographs. To cut a new export, run `npm run map:import <folder with kolkata_line.shp>` first. For newer buildings, follow the note at the top of `scripts/import-buildings.py`.
 
 ## Models
 
@@ -119,7 +121,8 @@ Inspired by [Ride a bike through New York](https://bikenyc.netlify.app/) by Anmo
 
 The code is under the MIT License (see `LICENSE`). These parts keep their own terms:
 
-- **Map data** in `data/osm-streets.json`, `data/buildings.json.gz`, `data/nature.json` and `public/data`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
+- **Map data** in `data/osm-streets.json`, `data/street-facts.json`, `data/buildings.json.gz`, `data/nature.json` and `public/data`: Open Database License 1.0, © OpenStreetMap contributors and the Overture Maps sources.
+- **Building heights** in `data/heights.json`: CC BY 4.0, Open Buildings 2.5D Temporal, Google.
 - **All the vehicles, the bhelpuri cart, the saree wearer and the man in a dhoti** in `public/models`: CC BY 4.0, so their makers must be credited.
 - **Voices** in `public/audio`: CC BY-SA 4.0.
 - **People, goats and dogs**: MIT, © Microsoft. **Leaves**: MIT, © Daniel Greenheck. **Bark**: CC0.
