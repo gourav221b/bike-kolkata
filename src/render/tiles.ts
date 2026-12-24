@@ -210,7 +210,7 @@ export class Tiles {
       loop.forEach((p) => { pos.push(p.x, top, p.y); nor.push(0, 1, 0); col.push(c.r, c.g, c.b); face.push(p.x / 9, p.y / 9, LAYER.roof) })
       for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(loop, [])) { const A = loop[p], B = loop[q], D = loop[r]; (B.x - A.x) * (D.y - A.y) - (B.y - A.y) * (D.x - A.x) > 0 ? idx.push(base + p, base + r, base + q) : idx.push(base + p, base + q, base + r) }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(face, 3)); g.setIndex(idx); g.computeBoundingSphere()
+    yield; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(face, 3)); g.setIndex(idx); g.computeBoundingSphere()
     t.walls = new THREE.Mesh(g, this.wall); t.walls.castShadow = t.walls.receiveShadow = true; t.walls.layers.enable(FAR_SHADOW); t.walls.matrixAutoUpdate = false; this.group.add(t.walls)
   }
 
@@ -218,13 +218,13 @@ export class Tiles {
   private *makeNear(t: Tile): Generator<void> {
     // f holds the smallest things, railing bars and window clutter, which are only drawn from close by.
     let m = new Mesher(), f = new Mesher(); const L: Lights = { pools: [], bulbs: [], tint: [], size: [] }, g = new THREE.Group(), fine: THREE.Object3D[] = [], geos: THREE.BufferGeometry[] = []
-    const flush = (n: number) => {
-      if (m.count > n) { const geo = m.build(), o = new THREE.Mesh(geo, this.solid); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); m = new Mesher() }
-      if (f.count > n) { const geo = f.build(), o = new THREE.Mesh(geo, this.solid); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); fine.push(o); f = new Mesher() }
-    }
+    const flush = function* (this: Tiles, n: number): Generator<void> {
+      if (m.count > n) { const geo = m.build(), o = new THREE.Mesh(geo, this.solid); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); m = new Mesher(); yield }
+      if (f.count > n) { const geo = f.build(), o = new THREE.Mesh(geo, this.solid); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); fine.push(o); f = new Mesher(); yield }
+    }.bind(this)
     // Neighbours go into the same piece, so that a piece out of sight can be left out.
     const where = (x: number, z: number) => (x < t.x ? 0 : 1) + (z < t.z ? 0 : 2), all: [number, () => void][] = [...t.blds.map((b): [number, () => void] => [where(b.x, b.z), () => this.trim(m, f, b, L)]), ...t.props.map((p): [number, () => void] => [where(p.x, p.z), () => furniture(m, f, p, L, this.plates)])]
-    all.sort((a, b) => a[0] - b[0]); let at = 0; for (const [q, put] of all) { if (q !== at) { at = q; flush(9000); yield } put(); if (m.count > 22000 || f.count > 22000) flush(9000); yield } flush(0); yield
+    all.sort((a, b) => a[0] - b[0]); let at = 0; for (const [q, put] of all) { if (q !== at) { at = q; yield* flush(6000) } put(); if (m.count > 14000 || f.count > 14000) yield* flush(6000); yield } yield* flush(0)
     t.lamps = []; for (let i = 0; i < L.pools.length; i += 4) { const [x, z, r, hi] = L.pools.slice(i, i + 4), k = hi % 2; t.lamps.push([x, z, r, k > 0.5 ? 1 : 0, (hi - k) / 2]) } this.lampVersion++
     if (L.bulbs.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.bulbs, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(L.tint, 3)); geo.setAttribute('aSize', new THREE.Float32BufferAttribute(L.size, 1)); const o = new THREE.Points(geo, this.bulb); o.renderOrder = 3; g.add(o); geos.push(geo) }
     t.near = g; t.fine = fine; t.nearGeo = geos; this.group.add(g)

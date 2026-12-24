@@ -43,10 +43,10 @@ export class Film {
     const LIN = 'uniform sampler2D tDepth; uniform vec2 uS,uPx,uNF,uTan; float lin(vec2 q){ float d=texture2D(tDepth,q).r; return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }'
     this.m = {
       // Scalable ambient obscurance (McGuire and others, 2012), at half size.
-      ao: mat(`${LIN} vec3 at(vec2 q){ ivec2 i=ivec2(q*uS/uPx); float d=texelFetch(tDepth,i,0).r,z=uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); return vec3(((vec2(i)+.5)*uPx/uS*2.-1.)*uTan*z,-z); }
+      ao: mat(`${LIN} vec3 pt(ivec2 i){ float d=texelFetch(tDepth,i,0).r,z=uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); return vec3(((vec2(i)+.5)*uPx/uS*2.-1.)*uTan*z,-z); } vec3 at(vec2 q){ return pt(ivec2(q*uS/uPx)); }
         float b2(vec2 a){ a=floor(a); return fract(a.x*.5+a.y*a.y*.75); }
-        void main(){ vec3 P=at(v); float z=-P.z; if(z>150.){ gl_FragColor=vec4(1.,z,0.,1.); return; }
-          vec2 px=uPx/uS; vec3 r=at(v+vec2(px.x,0.))-P,l=P-at(v-vec2(px.x,0.)),t=at(v+vec2(0.,px.y))-P,b=P-at(v-vec2(0.,px.y)); vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b));
+        void main(){ ivec2 I=ivec2(gl_FragCoord.xy)*2; /* whole pixels: halfway between two, a pixel could be taken for its own neighbour */ vec3 P=pt(I); float z=-P.z; if(z>150.){ gl_FragColor=vec4(1.,z,0.,1.); return; }
+          vec3 r=pt(I+ivec2(1,0))-P,l=P-pt(max(I-ivec2(1,0),ivec2(0))),t=pt(I+ivec2(0,1))-P,b=P-pt(max(I-ivec2(0,1),ivec2(0))); if(I.x==0) l=r; if(I.y==0) b=t; vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b));
           const float R=1.7; const int K=${lite ? 7 : 11}; float s=0.,phi=(b2(gl_FragCoord.xy*.5)*.25+b2(gl_FragCoord.xy))*6.2832,ru=min(.22,R*.5/(uTan.y*z)); vec2 asp=vec2(uTan.y/uTan.x,1.);
           for(int i=0;i<K;i++){ float a=(float(i)+.6)/float(K),g=float(i)*2.4+phi; vec3 Q=at(clamp(v+vec2(cos(g),sin(g))*asp*a*ru,.001,.999))-P; float vv=dot(Q,Q),f=max(R*R-vv,0.); s+=f*f*f*max((dot(Q,n)-.02-z*.002)/(.012+vv),0.); }
           float o=max(0.,1.-s*3.6/(R*R*R*R*R*R*float(K))); gl_FragColor=vec4(mix(o,1.,smoothstep(80.,150.,z)),z,0.,1.); }`, { ...depth, ...u }),
