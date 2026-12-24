@@ -33,7 +33,7 @@ function model(k: Kind, far: boolean) {
     wood.tube([[0, 0, 0], [0.05, 4, 0.05], [0, 14, 0]], [0.34, 0.24, 0.05], seg); for (let i = 0; i < (far ? 9 : 20); i++) { const y = 3.4 + (i / (far ? 9 : 20)) * 11, r = (1 - (y - 3) / 14) * 2.5 + 0.5, a = i * 2.4; clump(new V(Math.cos(a) * r * 0.5, y, Math.sin(a) * r * 0.5), r * 0.8, 1.1, far ? 4 : 14, far ? 2.9 : 1.9, new V(0, y - 0.6, 0)) }
   } else {
     const wide = k === 'rain' ? 7.6 : k === 'banyan' ? 6 : 3.9, high = k === 'rain' ? 9.8 : k === 'banyan' ? 8.4 : 7.6, fork = k === 'neem' ? 3 : 2.6, tr = k === 'neem' ? 0.24 : 0.5, n = k === 'neem' ? 6 : 9
-    wood.tube([[0, -0.1, 0], [0.05, 0.5, 0], [0.1, fork, 0.05]], [tr * 1.7, tr * 1.1, tr], seg); const core = new V(0, high * 0.55, 0)
+    wood.tube([[0, -0.1, 0], [0.02, 0.22, 0], [0.05, 0.7, 0], [0.1, fork - 0.4, 0.05], [0.1, fork + 0.2, 0.05], [0.1, fork + 0.75, 0.05], [0.1, fork + 1.15, 0.05]], [tr * 2.05, tr * 1.5, tr * 1.12, tr * 1.06, tr * 0.98, tr * 0.6, tr * 0.12], seg); const core = new V(0, high * 0.55, 0)
     if (k === 'banyan') for (let i = 0; i < 9; i++) { const a = R() * 6.28, r = 1 + R() * 2.4; wood.tube([[Math.cos(a) * r, 0, Math.sin(a) * r], [Math.cos(a) * r * 0.9, 4.6 + R(), Math.sin(a) * r * 0.9]], 0.05 + R() * 0.06, 5) }
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + R() * 0.5, r = wide * (i % 3 === 0 ? 0.35 : 0.68), y = high * (i % 3 === 0 ? 0.98 : 0.78 + R() * 0.14), p = new V(Math.cos(a) * r, y, Math.sin(a) * r); wood.tube([[0.1, fork - 0.2, 0.05], [p.x * 0.4, fork + (y - fork) * 0.55, p.z * 0.4], [p.x * 0.95, y, p.z * 0.95]], [tr * 0.62, tr * 0.36, tr * 0.1], far ? 4 : 6); clump(p, wide * 0.42, high * 0.17, far ? 13 : 46, far ? 3.3 : 2.15, core) }
   }
@@ -104,7 +104,9 @@ function leafMaterial(tex: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.78, vertexColors: true, envMapIntensity: 0.7 }), sway = '#include <begin_vertex>\nvec4 wp0=modelMatrix*instanceMatrix*vec4(position,1.); transformed.xz+=vec2(sin(uTime*1.1+wp0.x*.35+wp0.y*.4),cos(uTime*.9+wp0.z*.4))*.012*position.y;'
   const patch = (s: THREE.WebGLProgramParametersWithUniforms) => { s.uniforms.uTime = U.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', sway) }
   // Keep the soft crown normals on both faces of a card, and let the sun shine through towards whoever is looking up at it.
-  m.onBeforeCompile = (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  m.onBeforeCompile = (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `
+    // Soft leaf edges. Small copies of the picture average out to nothing much, so distant leaves are thickened to keep the crown full.
+    float lod=log2(max(1.,max(length(dFdx(vMapUv)),length(dFdy(vMapUv)))*${(tex.image as { width?: number } | null)?.width ?? 512}.)); float la=diffuseColor.a*(1.+lod*.3); diffuseColor.a=clamp((la-.42)/max(fwidth(la),.05)+.5,0.,1.); if(diffuseColor.a<.02) discard;`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
  float thru=pow(saturate(dot(-geometryViewDir,directionalLights[0].direction)),3.)*.75+.13; reflectedLight.directDiffuse+=directionalLights[0].color*sunSeen*diffuseColor.rgb*vec3(1.05,1.15,.45)*thru*RECIPROCAL_PI*vColor.r;
 #endif`) }

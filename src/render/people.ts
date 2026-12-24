@@ -94,7 +94,7 @@ export class Crowd {
   private set(x: number, y: number, z: number, ry: number, h: number, tip?: Tip) { this.o.position.set(x, y, z); this.o.rotation.set(0, ry, 0); if (tip) this.o.quaternion.premultiply(this.q.setFromAxisAngle(this.v.set(tip.x, 0, tip.z), tip.a)); this.o.scale.setScalar(h); this.o.updateMatrix(); return this.o.matrix }
   /** phase is in radians per stride for walking and running, seconds for everything else, and whose seat it is for riding. */
   add(seed: number, x: number, y: number, z: number, ry: number, phase: number, act: Act, who = -1, tip?: Tip) {
-    const seen = view.sees(x, y + 0.9, z, 1.1), shade = view.shades(x, y + 0.9, z, 1); if (!seen && !shade) return; const d = Math.hypot(x - this.eye.x, z - this.eye.z)
+    const seen = view.sees(x, y + 0.9, z, 1.1) && Math.hypot(x - view.eye.x, y + 1.2 - view.eye.y, z - view.eye.z) > 1.25, shade = view.shades(x, y + 0.9, z, 1); if (!seen && !shade) return; const d = Math.hypot(x - this.eye.x, z - this.eye.z)
     if (who < 0 && act !== 'sit' && isKid(seed)) {
       const h = 0.68 * (0.95 + hash(seed * 33) * 0.1), M = this.set(x, y, z, ry, h, tip), go = act === 'walk' || act === 'run' ? 1 : 0
       for (const s of [seen ? this.hand[d > 26 ? 'kid-far' : 'kid'] : null, shade ? this.cast.kid : null]) if (s && s.n < s.mesh.instanceMatrix.count) { s.mesh.setMatrixAt(s.n, M); s.mesh.setColorAt(s.n, this.c.set(SAREE[Math.floor(hash(seed * 71) * 8)])); s.extra.setXY(s.n++, phase, go) } return
