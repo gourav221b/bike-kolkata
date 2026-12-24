@@ -105,6 +105,18 @@ The blue and yellow bus is modelled in code (`bluebus` in `src/render/vehicles.t
 
 `src/sim/race.ts` turns the date in Kolkata into a course, so everyone gets the same one without a server. Best times go to `worker/index.ts`, a small Cloudflare Worker that keeps each day's board in its own Durable Object and deletes it three days later. It stores a name, a time and a random number made in the player's browser, and nothing else. It refuses times too quick to be possible, but the race runs in the browser, so a determined cheat could still post a false time. Names are public and are not moderated. On hosts without the Worker, races still work and only your own best is kept. To try the scoreboard on your own machine, run `npm run build && npx wrangler dev`.
 
+## How a frame is drawn
+
+| File | Does |
+| --- | --- |
+| `src/core/smooth.ts` | Draws between the 60 steps a second of the ride, eases the camera the same at any frame rate, and draws less finely only while the machine needs it |
+| `src/render/view.ts` | Leaves out people, vehicles and trees that nobody can see, but keeps their shadows |
+| `src/render/light.ts` | Two ranges of sun shadow, haze that glows towards the sun, and street lamps painted into a small map that every material reads |
+| `src/render/film.ts` | Contact shading, light spilling from bright places, sun rays, an eye that adjusts, and film colour |
+| `src/render/bake.ts` | Tar, paving, grass, earth and plaster, worked out on the graphics chip while the game loads |
+
+New streets are built a few milliseconds at a time, so riding into them does not stop the ride. `node scripts/looks.mjs <tag>` photographs the same thirteen places every time, for comparing before and after.
+
 ## Tests
 
 `npm test` sends a robot cyclist down every street in both directions and reports anywhere it gets stuck. A second set rides into walls, vehicles and people on purpose, a third plays the parcel runs and petrol stops, and a fourth covers police, passengers, food and race courses. The tests also check that the streets join up and that no building stands in the road.

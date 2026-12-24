@@ -6,6 +6,8 @@ import { BN, HAND } from './paint'
 import { solidMaterial, U } from './materials'
 import { FLAT, type Models, packedMaterial } from './models'
 import { type KindId, KINDS } from '../core/bike'
+import { NEAR_SHADOW } from './light'
+import { send, view } from './view'
 
 interface St { z: number; hw: number; y0: number; y1: number; n?: number; top?: number }
 interface Dim { len: number; w: number; h: number }
@@ -134,7 +136,7 @@ export function vehicleModels(models: Models) {
     ['taxi', 'ambassador', [[0.62, 0.72, 2.02, -2.1, 0.08], [-0.62, 0.72, 2.02, -2.1, 0.08]]], ['car', 'swift', [[0.62, 0.72, 1.78, -1.86, 0.08], [-0.62, 0.72, 1.78, -1.86, 0.08]]], ['nano', 'nano', [[0.55, 0.72, 1.36, -1.5, 0.08], [-0.55, 0.72, 1.36, -1.5, 0.08]]],
     ['lorry', 'lorry', [[0.95, 0.95, 4.16, -3.9, 0.11], [-0.95, 0.95, 4.16, -3.9, 0.11]], true], ['cyclerick', 'cyclerick', [], true], ['cart', 'cart', [], true],
   ] as [VType, string, number[][], boolean?][]) {
-    const m = models.m[file], painted = !['auto', 'bus'].includes(k), { m: mat, depth } = packedMaterial(m.map ?? null, { roughness: k === 'taxi' || k === 'car' || k === 'nano' ? 0.3 : 0.5, metalness: k === 'motorbike' ? 0.35 : 0.05, vertexColors: painted, envMapIntensity: 1.1, side: two ? THREE.DoubleSide : THREE.FrontSide }), q = new Mesher(); q.glow = 6
+    const m = models.m[file], painted = !['auto', 'bus'].includes(k), shiny = k === 'taxi' || k === 'car' || k === 'nano', { m: mat, depth } = packedMaterial(m.map ?? null, { roughness: shiny ? 0.16 : 0.5, metalness: k === 'motorbike' ? 0.35 : shiny ? 0 : 0.05, vertexColors: painted, envMapIntensity: 1.1, side: two ? THREE.DoubleSide : THREE.FrontSide }, shiny), q = new Mesher(); q.glow = 6
     for (const [x, y, f, b, r] of l) { q.color('#fff2cf').ball(r, r, 0.03, x, y, f, 8, 5); q.color('#c01a10').ball(r, r * 0.8, 0.03, x, y, b, 8, 5) } out[k] = { lods: m.lods, mat, depth, lamps: l.length ? q.build() : undefined }
   }
   return out
@@ -145,24 +147,37 @@ export class Beams {
   mesh: THREE.InstancedMesh; private o = new THREE.Object3D(); private n = 0; private mat: THREE.MeshBasicMaterial
   constructor(max = 90) {
     const k = document.createElement('canvas'); k.width = 64; k.height = 128; const c = k.getContext('2d')!, im = c.createImageData(64, 128)
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const v = 1 - y / 127, half = 0.16 + v * 0.78, u = Math.abs((x - 31.5) / 32) / half, a = Math.max(0, 1 - u * u) * Math.min(1, v * 9) * (1 - v) ** 1.5 * 1.5, i = (y * 64 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = Math.min(255, a * 255); im.data[i + 3] = 255 }
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const v = 1 - y / 127, half = 0.16 + v * 0.78, u = Math.abs((x - 31.5) / 32) / half, a = Math.max(0, 1 - u * u) * Math.min(1, v * 9) * (1 - v) ** 1.5 * 1.5 * Math.max(0, 1 - u * u) ** 1.2, i = (y * 64 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = Math.min(255, a * 255); im.data[i + 3] = 255 }
     c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(k), g = new THREE.PlaneGeometry(5.4, 13).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 6.5)
     this.mat = new THREE.MeshBasicMaterial({ map: t, color: '#ffdca0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); this.mesh = new THREE.InstancedMesh(g, this.mat, max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3
   }
   begin() { this.n = 0 }
   add(t: VType | KindId, x: number, y: number, z: number, ry: number) { const own = t in KINDS, s = t === 'cycle' ? 0.6 : own ? 1 : LIT[t as VType]; if (!s || this.n >= this.mesh.instanceMatrix.count) return; const f = own ? 0.7 : VLEN[t as VType] / 2 - 0.1; this.o.position.set(x + Math.sin(ry) * f, y + 0.035, z + Math.cos(ry) * f); this.o.rotation.y = ry; this.o.scale.set(s, 1, s); this.o.updateMatrix(); this.mesh.setMatrixAt(this.n++, this.o.matrix) }
-  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0 && U.night.value > 0.05; this.mat.opacity = U.night.value * 0.55; this.mesh.instanceMatrix.needsUpdate = true }
+  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0 && U.night.value > 0.05; this.mat.opacity = U.night.value * 0.3; this.mesh.instanceMatrix.needsUpdate = true }
 }
-/** A pool of one vehicle that can be refilled every frame, with a lighter copy for distance. */
+/** Half the width, half the length and the height of each vehicle, for telling when the camera is inside it. */
+export const BULK: Partial<Record<VType, [number, number, number]>> = { taxi: [0.95, 2.16, 1.75], car: [0.95, 1.95, 1.7], nano: [0.9, 1.55, 1.6], lorry: [1.3, 4.2, 3.4], bus: [1.25, 5.6, 2.8], bluebus: [1.25, 5.3, 3.4], auto: [0.7, 1.4, 1.8], tram: [1.05, 8.8, 3.1], rickshaw: [0.6, 1.3, 1.9], cyclerick: [0.6, 1.4, 2], cart: [1, 0.8, 2.4], scooter: [0.4, 0.95, 1.2], motorbike: [0.4, 1.1, 1.2] }
+/** How far off each lighter copy takes over, in metres. */
+const NEARER = [11, 30]
+/** A pool of one vehicle that can be refilled every frame, with lighter copies for distance. Shadows come from a light copy of their own, so a car out of sight can still throw one. */
 export class Fleet {
-  group = new THREE.Group(); private sets: { mesh: THREE.InstancedMesh; n: number }[]; private lamps?: THREE.InstancedMesh; private k = 0; private o = new THREE.Object3D(); private c = new THREE.Color(); private eye = { x: 0, z: 0 }
-  constructor(look: Look, max: number, lampMat: THREE.Material) {
-    this.sets = look.lods.map((g, l) => { const mesh = new THREE.InstancedMesh(g, look.mat, max); if (look.depth) mesh.customDepthMaterial = look.depth; mesh.castShadow = l === 0; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.group.add(mesh); return { mesh, n: 0 } })
+  group = new THREE.Group(); private sets: { mesh: THREE.InstancedMesh; n: number }[]; private cast: { mesh: THREE.InstancedMesh; n: number }; private lamps?: THREE.InstancedMesh; private k = 0; private o = new THREE.Object3D(); private c = new THREE.Color(); private eye = { x: 0, z: 0 }; private r: number
+  constructor(look: Look, max: number, lampMat: THREE.Material, private bulk?: [number, number, number]) {
+    this.r = bulk ? Math.hypot(...bulk) : 1.6
+    this.sets = look.lods.map((g) => { const mesh = new THREE.InstancedMesh(g, look.mat, max); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; mesh.visible = false; this.group.add(mesh); return { mesh, n: 0 } })
+    const c = new THREE.InstancedMesh(look.lods[look.lods.length - 1], look.mat, Math.min(max, 30)); if (look.depth) c.customDepthMaterial = look.depth; c.castShadow = true; c.frustumCulled = false; c.count = 0; c.layers.set(NEAR_SHADOW); this.group.add(c); this.cast = { mesh: c, n: 0 }
     if (look.lamps) { this.lamps = new THREE.InstancedMesh(look.lamps, lampMat, max); this.lamps.frustumCulled = false; this.lamps.count = 0; this.group.add(this.lamps) }
   }
-  begin(x: number, z: number) { this.eye = { x, z }; this.k = 0; for (const s of this.sets) s.n = 0 }
-  add(x: number, y: number, z: number, ry: number, tint = '#ffffff', roll = 0, pitch = 0) { const s = this.sets[Math.min(this.sets.length - 1, Math.hypot(x - this.eye.x, z - this.eye.z) > 34 ? 1 : 0)]; if (s.n >= s.mesh.instanceMatrix.count) return; this.o.position.set(x, y, z); this.o.rotation.set(pitch, ry, roll, 'YXZ'); this.o.updateMatrix(); s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n++, this.c.set(tint)); if (this.lamps && this.k < this.lamps.instanceMatrix.count) this.lamps.setMatrixAt(this.k++, this.o.matrix) }
-  end() { for (const s of this.sets) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true } if (this.lamps) { this.lamps.count = this.k; this.lamps.visible = this.k > 0 && U.night.value > 0.05; this.lamps.instanceMatrix.needsUpdate = true } }
+  begin(x: number, z: number) { this.eye.x = x; this.eye.z = z; this.k = this.cast.n = 0; for (const s of this.sets) s.n = 0 }
+  add(x: number, y: number, z: number, ry: number, tint = '#ffffff', roll = 0, pitch = 0) {
+    const seen = view.sees(x, y + 1, z, this.r), shade = view.shades(x, y + 1, z, this.r); if (!seen && !shade) return
+    this.o.position.set(x, y, z); this.o.rotation.set(pitch, ry, roll, 'YXZ'); this.o.updateMatrix(); if (shade && this.cast.n < this.cast.mesh.instanceMatrix.count) this.cast.mesh.setMatrixAt(this.cast.n++, this.o.matrix); if (!seen) return
+    // Something driving up behind would fill the picture with the inside of its bonnet.
+    if (this.bulk) { const [w, l, h] = this.bulk, dx = view.eye.x - x, dz = view.eye.z - z, a = dx * Math.sin(ry) + dz * Math.cos(ry), b = dx * Math.cos(ry) - dz * Math.sin(ry); if (Math.abs(a) < l + 0.45 && Math.abs(b) < w + 0.3 && view.eye.y < y + h + 0.35 && view.eye.y > y - 0.5) return }
+    const d = Math.hypot(x - this.eye.x, z - this.eye.z), last = this.sets.length - 1, s = this.sets[d > NEARER[1] ? last : d > NEARER[0] ? Math.min(1, Math.max(0, last - 1)) : 0]; if (s.n >= s.mesh.instanceMatrix.count) return
+    s.mesh.setMatrixAt(s.n, this.o.matrix); s.mesh.setColorAt(s.n++, this.c.set(tint)); if (this.lamps && this.k < this.lamps.instanceMatrix.count) this.lamps.setMatrixAt(this.k++, this.o.matrix)
+  }
+  end() { for (const s of this.sets) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (s.n) { send(s.mesh.instanceMatrix, s.n); send(s.mesh.instanceColor!, s.n) } } { const c = this.cast; c.mesh.count = c.n; c.mesh.visible = c.n > 0; if (c.n) send(c.mesh.instanceMatrix, c.n) } if (this.lamps) { this.lamps.count = this.k; this.lamps.visible = this.k > 0 && U.night.value > 0.05; if (this.k) send(this.lamps.instanceMatrix, this.k) } }
 }
 export const PAINTS = ['#ffffff', '#c9ccce', '#8b1a1a', '#26364f', '#d9d2c0', '#3c4042', '#6d7f8c', '#f4f4f0']
 /** A vehicle's colour, picked by its number. */

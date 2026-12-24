@@ -49,7 +49,7 @@ export class Monsoon {
     const N = few ? 1100 : 2600, a = new Float32Array(N * 6), e = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const x = hash(i * 1.1) * 34, y = hash(i * 2.3) * 15, z = hash(i * 3.7) * 34; a.set([x, y, z, x, y, z], i * 6); e.set([0, 1], i * 2) }
     const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.BufferAttribute(a, 3)); r.setAttribute('end', new THREE.BufferAttribute(e, 1))
     const rain = new THREE.LineSegments(r, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: `attribute float end; uniform float uTime; uniform vec3 uEye; varying float vA;
-      void main(){ vec3 p=position; p.y=mod(p.y-uTime*(15.+fract(p.x*7.)*4.),15.); p.xz=mod(p.xz-uEye.xz,34.)-17.; p.y+=uEye.y-6.; vec3 w=vec3(p.x+uEye.x,p.y,p.z+uEye.z)+end*vec3(.05,.55,.03); vA=(1.-smoothstep(9.,17.,length(p.xz)))*(end>.5?.05:.6)*step(0.,w.y); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`, fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(.8,.85,.88,vA); }' })); rain.frustumCulled = false; rain.renderOrder = 5; this.group.add(rain); this.group.visible = false
+      void main(){ vec3 p=position; p.y=mod(p.y-uTime*(15.+fract(p.x*7.)*4.),15.); p.xz=mod(p.xz-uEye.xz,34.)-17.; p.y+=uEye.y-6.; vec3 w=vec3(p.x+uEye.x,p.y,p.z+uEye.z)+end*vec3(.05,.55,.03); vA=(1.-smoothstep(9.,17.,length(p.xz)))*(end>.5?.05:.6)*step(0.,w.y); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`, fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(.36,.385,.4,vA); }' })); rain.frustumCulled = false; rain.renderOrder = 5; this.group.add(rain); this.group.visible = false
   }
   follow(eye: THREE.Vector3) { this.u.uEye.value.copy(eye) }
 }

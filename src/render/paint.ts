@@ -362,7 +362,10 @@ function normals(h: CanvasRenderingContext2D, n: number, strength: number) {
 function arrays(sheets: Sheet[], strength: number, aniso: number) {
   const n = 512, col = new Uint8Array(S * S * 4 * sheets.length), nm = new Uint8Array(n * n * 4 * sheets.length)
   sheets.forEach((s, k) => {
-    col.set(s.c.getImageData(0, 0, S, S).data, k * S * S * 4)
+    // Dirt and shade gather wherever the relief is lower than what is round it.
+    const px = s.c.getImageData(0, 0, S, S).data, hi = s.h.getImageData(0, 0, S, S).data, tiny = ctx(96, 96), wide = ctx(S, S); tiny.imageSmoothingQuality = 'high'; tiny.drawImage(s.h.canvas, 0, 0, 96, 96); wide.imageSmoothingQuality = 'high'; wide.drawImage(tiny.canvas, 0, 0, S, S); const lo = wide.getImageData(0, 0, S, S).data
+    for (let i = 0; i < px.length; i += 4) { const d = (hi[i] - lo[i]) / 255, q = d < 0 ? Math.max(0.62, 1 + d * 0.95) : Math.min(1.09, 1 + d * 0.3); px[i] = Math.min(255, px[i] * q); px[i + 1] = Math.min(255, px[i + 1] * q); px[i + 2] = Math.min(255, px[i + 2] * q) }
+    col.set(px, k * S * S * 4)
     const m = ctx(n, n); m.drawImage(s.m.canvas, 0, 0, n, n); const md = m.getImageData(0, 0, n, n).data, no = normals(s.h, n, strength), o = k * n * n * 4
     for (let i = 0; i < n * n; i++) { nm[o + i * 4] = no[i * 2]; nm[o + i * 4 + 1] = no[i * 2 + 1]; nm[o + i * 4 + 2] = md[i * 4]; nm[o + i * 4 + 3] = md[i * 4 + 1] }
   })
@@ -379,23 +382,6 @@ export function facades(aniso: number) {
   const list = [colonial('#dcb877', '#efe3c4', '#2f6b4c', true), colonial('#e6dfcd', '#f6f1e4', '#2c6a55', false), colonial('#a84f3a', '#eadfc8', '#35614f', true), deco(), flats(), office(), glass(), blank(), shops(0), shops(1), shops(2), shops(3), gates(), arcade(), roof(), park(), metropolitan(), queens(), stephen(), stephenTop(), asiatic(), society(), tata(), museum(), market(), tower(), rawBrick(), villa(), itPark()]
   list.forEach((s, i) => { if (i !== 6) s.grime(stain, i >= 8 && i < 12 ? 0.35 : i > 14 ? OWN_GRIME[i - 15] : i === 5 ? 0.45 : i === 4 ? 0.55 : i === 7 ? 0.6 : 0.66) })
   return arrays(list, 3.2, aniso)
-}
-
-export function grounds(aniso: number) {
-  reseed(23)
-  const speck = (s: Sheet, n: number, cols: string[], r: number) => { for (let i = 0; i < n; i++) { s.c.fillStyle = pick(cols); s.c.fillRect(rnd() * S, rnd() * S, r * (0.5 + rnd()), r * (0.5 + rnd())) } }
-  const relief = (s: Sheet, cells: number) => { s.h.globalCompositeOperation = 'overlay'; s.h.drawImage(noiseCanvas(S / 2, cells, (v) => { const g = v * 255; return [g, g, g, 255] }), 0, 0, S, S); s.h.globalCompositeOperation = 'source-over' }
-  const tar = new Sheet('#77736b'); speck(tar, 60000, ['#827e76', '#69665f', '#8d8a82', '#605d57'], 2)
-  for (let i = 0; i < 7; i++) { const x = rnd() * 800, y = rnd() * 800; tar.c.fillStyle = pick(['#55534f66', '#7f7b7244', '#4a494666']); tar.c.fillRect(x, y, 90 + rnd() * 200, 60 + rnd() * 160) }
-  for (let i = 0; i < 16; i++) { let x = rnd() * S, y = rnd() * S; for (const c of [tar.c, tar.h]) { c.strokeStyle = c === tar.c ? '#3a3936aa' : '#404040'; c.lineWidth = 2 } tar.c.beginPath(); tar.h.beginPath(); tar.c.moveTo(x, y); tar.h.moveTo(x, y); let a = rnd() * 7; for (let k = 0; k < 14; k++) { a += rnd() - 0.5; x += Math.cos(a) * 18; y += Math.sin(a) * 18; tar.c.lineTo(x, y); tar.h.lineTo(x, y) } tar.c.stroke(); tar.h.stroke() }
-  relief(tar, 128); tar.grime(noiseCanvas(256, 4, (v) => { const g = 170 + v * 85; return [g, g, g * 0.98, 255] }), 0.8)
-  const pave = new Sheet('#9d9486'); const q = S / 8
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const l = 48 + rnd() * 12, tone = (i + j) % 2 ? `hsl(12 ${22 + rnd() * 8}% ${l - 6}%)` : `hsl(42 10% ${l + 4}%)`; pave.rect(i * q + 2, j * q + 2, q - 4, q - 4, tone, 0.55 + rnd() * 0.06); for (let k = 1; k < 3; k++) { pave.rect(i * q + (q * k) / 3, j * q + 2, 3, q - 4, '#0002', 0.45); pave.rect(i * q + 2, j * q + (q * k) / 3, q - 4, 3, '#0002', 0.45) } }
-  speck(pave, 9000, ['#7d756899', '#b7ae9c88', '#5f584e88'], 4); pave.grime(noiseCanvas(256, 5, (v) => { const g = 110 + Math.min(1, v * 1.4) * 145; return [g, g * 0.98, g * 0.93, 255] }), 0.8)
-  const grass = new Sheet('#77793f'); grass.c.drawImage(noiseCanvas(512, 7, (v) => [150 + v * 40, 134 + v * 30, 84, Math.max(0, Math.min(255, (v - 0.46) * 1500))]), 0, 0, S, S)
-  for (let i = 0; i < 26000; i++) { const x = rnd() * S, y = rnd() * S, l = 5 + rnd() * 11, a = rnd() * 7; grass.c.strokeStyle = `hsla(${62 + rnd() * 34} ${26 + rnd() * 24}% ${24 + rnd() * 24}% / .75)`; grass.c.lineWidth = 1.6; grass.c.beginPath(); grass.c.moveTo(x, y); grass.c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); grass.c.stroke() } relief(grass, 90)
-  const dirt = new Sheet('#93836b'); speck(dirt, 24000, ['#a3937a', '#7f705b', '#b5a68c', '#6d604e'], 5); relief(dirt, 40); dirt.grime(noiseCanvas(256, 6, (v) => { const g = 140 + v * 115; return [g, g * 0.98, g * 0.93, 255] }), 0.9)
-  return arrays([tar, pave, grass, dirt], 1.6, aniso)
 }
 
 export const SIGNS = SHOPS

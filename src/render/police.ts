@@ -1,5 +1,6 @@
 // The police motorbike's boxes and beacon, and the mirror you watch him in.
 import * as THREE from 'three'
+import type { Film } from './film'
 import { solidMaterial } from './materials'
 import { Mesher } from './mesher'
 import { BN } from './paint'
@@ -27,27 +28,21 @@ export const BEACON = [0.085, 1.455, -0.9]
 export class Beacon {
   group = new THREE.Group(); private lamp: { ball: THREE.Mesh; glow: THREE.Sprite; col: THREE.Color }[]
   constructor(glow: THREE.Texture) {
-    this.lamp = ['#ff2418', '#2a6bff'].map((c) => { const col = new THREE.Color(c), ball = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshBasicMaterial({ color: col, toneMapped: false })), g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false })); this.group.add(ball, g); return { ball, glow: g, col } }); this.group.visible = false
+    this.lamp = ['#ff2418', '#2a6bff'].map((c) => { const col = new THREE.Color(c), ball = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshBasicMaterial({ color: col, toneMapped: false })), g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); this.group.add(ball, g); return { ball, glow: g, col } }); this.group.visible = false
   }
   /** Which lamp is lit: 0 red, 1 blue. `still` keeps both on, for people who asked for less motion. */
   draw(on: boolean, x: number, y: number, z: number, h: number, t: number, far: number, still: boolean) {
     this.group.visible = on; if (!on) return 0; const s = Math.sin(h), c = Math.cos(h), lit = Math.floor(t * 5) % 2
-    this.lamp.forEach((l, i) => { const a = (i ? -1 : 1) * BEACON[0], X = x + c * a + s * BEACON[2], Z = z - s * a + c * BEACON[2], up = still || (i === lit && (t * 20) % 4 < 3); l.ball.position.set(X, y + BEACON[1], Z); l.glow.position.copy(l.ball.position); (l.ball.material as THREE.MeshBasicMaterial).color.copy(l.col).multiplyScalar(up ? 1.6 : 0.25); l.glow.visible = up; l.glow.scale.setScalar(0.9 + Math.min(2.6, far * 0.035)) }); return lit
+    this.lamp.forEach((l, i) => { const a = (i ? -1 : 1) * BEACON[0], X = x + c * a + s * BEACON[2], Z = z - s * a + c * BEACON[2], up = still || (i === lit && (t * 20) % 4 < 3); l.ball.position.set(X, y + BEACON[1], Z); l.glow.position.copy(l.ball.position); (l.ball.material as THREE.MeshBasicMaterial).color.copy(l.col).multiplyScalar(up ? 5 : 0.25); l.glow.visible = up; l.glow.scale.setScalar(0.9 + Math.min(2.6, far * 0.035)) }); return lit
   }
 }
 /** Shows the road behind you, the right way round for a mirror. */
 export class Mirror {
-  private rt = new THREE.WebGLRenderTarget(800, 250, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); private cam = new THREE.PerspectiveCamera(15, 3.2, 0.3, 700); private quad = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private odd = true
-  constructor() {
-    // Marked this way, the picture is finished exactly like the main one, so no material has to be prepared twice. That took three seconds.
-    (this.rt as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true
-    this.quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: this.rt.texture } }, depthTest: false, vertexShader: 'varying vec2 v; void main() { v = vec2(1. - uv.x, uv.y); gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = vec4(texture2D(t, v).rgb, 1.); }' })))
-  }
+  private rt = new THREE.WebGLRenderTarget(800, 250, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); cam = new THREE.PerspectiveCamera(15, 3.2, 0.3, 700); private odd = true
+  /** Stands it behind the rider, looking back. */
+  aim(x: number, y: number, z: number, heading: number) { const s = Math.sin(heading), c = Math.cos(heading); this.cam.position.set(x - s * 1.1, y + 1.75, z + c * 1.1); this.cam.lookAt(x - s * 16, y + 1.15, z + c * 16) }
   /** Looks back every other frame. The shadows are the ones already drawn for the main view. */
-  look(gl: THREE.WebGLRenderer, scene: THREE.Scene, x: number, y: number, z: number, heading: number) {
-    if ((this.odd = !this.odd)) return; const s = Math.sin(heading), c = Math.cos(heading); this.cam.position.set(x - s * 1.1, y + 1.75, z + c * 1.1); this.cam.lookAt(x - s * 16, y + 1.15, z + c * 16)
-    gl.shadowMap.autoUpdate = false; gl.setRenderTarget(this.rt); gl.render(scene, this.cam); gl.setRenderTarget(null); gl.shadowMap.autoUpdate = true
-  }
+  look(gl: THREE.WebGLRenderer, scene: THREE.Scene) { if ((this.odd = !this.odd)) return; gl.shadowMap.autoUpdate = false; gl.setRenderTarget(this.rt); gl.render(scene, this.cam); gl.setRenderTarget(null); gl.shadowMap.autoUpdate = true }
   /** Draws it over the picture, in the frame the page has left for it. */
-  show(gl: THREE.WebGLRenderer, r: DOMRect) { if (r.width < 4) return; const y = innerHeight - r.bottom, clear = gl.autoClear; gl.autoClear = false; gl.setScissorTest(true); gl.setScissor(r.left, y, r.width, r.height); gl.setViewport(r.left, y, r.width, r.height); gl.render(this.quad, this.flat); gl.setScissorTest(false); gl.setViewport(0, 0, innerWidth, innerHeight); gl.autoClear = clear }
+  show(gl: THREE.WebGLRenderer, film: Film, r: DOMRect) { if (r.width < 4) return; const y = innerHeight - r.bottom; gl.setScissorTest(true); gl.setScissor(r.left, y, r.width, r.height); gl.setViewport(r.left, y, r.width, r.height); film.develop(this.rt.texture); gl.setScissorTest(false); gl.setViewport(0, 0, innerWidth, innerHeight) }
 }

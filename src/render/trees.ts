@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { FAR_SHADOW, NEAR_SHADOW } from './light'
+import { send, view } from './view'
 import { type City, hash } from '../core/city'
 import { Mesher } from './mesher'
 import { U } from './materials'
@@ -10,7 +12,7 @@ import { choose, leads, sideOf, zoneAt } from '../core/survey'
 
 type Kind = 'rain' | 'banyan' | 'neem' | 'casuarina' | 'palm'
 /** close: a street or garden tree, hidden by houses from far off, so not drawn there. */
-export interface Tree { x: number; z: number; k: Kind; s: number; r: number; close?: boolean }
+export interface Tree { x: number; z: number; k: Kind; s: number; r: number; close?: boolean; /** Where it stands and its colour, worked out the first time it is drawn. */ m?: Float32Array; c?: [number, number, number]; t?: number }
 const LEAF: Record<Kind, 'leaf-ash' | 'leaf-aspen' | 'leaf-pine' | 'palm'> = { rain: 'leaf-ash', banyan: 'leaf-aspen', neem: 'leaf-ash', casuarina: 'leaf-pine', palm: 'palm' }
 const TINT: Record<Kind, string> = { rain: '#c8d2a0', banyan: '#b4c894', neem: '#dfe3a6', casuarina: '#b9c8a8', palm: '#a4b26a' }
 
@@ -39,19 +41,24 @@ function model(k: Kind, far: boolean) {
   return { wood: wood.build(), leaf: g }
 }
 
+const KINDS: Kind[] = ['rain', 'banyan', 'neem', 'casuarina', 'palm']
+/** How wide and how tall each kind is, at full size. */
+const GIRTH: Record<Kind, number> = { rain: 10, banyan: 8.4, neem: 6.2, casuarina: 8.2, palm: 7.4 }, MID: Record<Kind, number> = { rain: 6.4, banyan: 5.4, neem: 4.8, casuarina: 7.4, palm: 7 }
+interface Pair { wood: THREE.InstancedMesh | null; leaf: THREE.InstancedMesh; n: number }
 export class Trees {
-  group = new THREE.Group(); private blocks: { x: number; z: number; list: Tree[] }[] = []; private sets: { k: Kind; far: boolean; wood: THREE.InstancedMesh; leaf: THREE.InstancedMesh }[] = []
-  private at = new THREE.Vector2(1e9, 0); private o = new THREE.Object3D(); private c = new THREE.Color()
-  constructor(private city: City, assets: Models, private reach: number) {
+  group = new THREE.Group(); private blocks: { x: number; z: number; list: Tree[] }[] = []; private near: Pair[]; private far: Pair[]; private castNear: Pair[]; private castFar: Pair[]
+  private at = new THREE.Vector3(1e9, 0, 0); private yaw = 9; private two = false; private o = new THREE.Object3D(); private c = new THREE.Color()
+  constructor(private city: City, assets: Models, private reach: number, lite: boolean) {
     const solid = new THREE.MeshStandardMaterial({ map: assets.tex.bark, vertexColors: true, roughness: 0.95 })
-    const mats = Object.fromEntries((['leaf-ash', 'leaf-aspen', 'leaf-pine', 'palm'] as const).map((k) => [k, leafMaterial(k === 'palm' ? leafCard('palm') : assets.tex[k])]))
-    for (const far of [false, true]) for (const k of ['rain', 'banyan', 'neem', 'casuarina', 'palm'] as Kind[]) {
-      const g = model(k, far), n = far ? 1300 : k === 'neem' ? 150 : 110, wood = new THREE.InstancedMesh(g.wood, solid, n), leaf = new THREE.InstancedMesh(g.leaf, mats[LEAF[k]].m, n); leaf.customDepthMaterial = mats[LEAF[k]].d; leaf.setColorAt(0, this.c.set('#fff'))
-      for (const o of [wood, leaf]) { o.frustumCulled = false; o.castShadow = !far; o.receiveShadow = !far; this.group.add(o) } this.sets.push({ k, far, wood, leaf })
-    }
+    const mats = Object.fromEntries((['leaf-ash', 'leaf-aspen', 'leaf-pine', 'palm'] as const).map((k) => [k, leafMaterial(k === 'palm' ? leafCard('palm') : assets.tex[k])])), shapes = KINDS.map((k) => [model(k, false), model(k, true)])
+    const make = (far: number, n: (k: Kind) => number, cast: number, trunk = true) => KINDS.map((k, i): Pair => {
+      const g = shapes[i][far], M = mats[LEAF[k]], put = (geo: THREE.BufferGeometry, m: THREE.Material, d?: THREE.Material) => { const o = new THREE.InstancedMesh(geo, m, n(k)); o.frustumCulled = false; o.count = 0; o.receiveShadow = !cast; if (cast) { o.castShadow = true; o.layers.set(cast); if (d) o.customDepthMaterial = d } this.group.add(o); return o }
+      const leaf = put(g.leaf, M.m, M.d); if (!cast) leaf.setColorAt(0, this.c.set('#fff')); return { wood: trunk ? put(g.wood, solid) : null, leaf, n: 0 }
+    })
+    this.near = make(0, (k) => (k === 'neem' ? 130 : 90), 0); this.far = make(1, () => 1100, 0); this.castNear = make(0, () => 24, NEAR_SHADOW); this.castFar = lite ? [] : make(1, () => 160, FAR_SHADOW, false)
   }
   /** Plants one block, once the buildings around it are known. */
-  grow(block: string) {
+  *grow(block: string): Generator<void, Tree[]> {
     const city = this.city, S = city.tile * city.block, [bi, bj] = block.split('_').map(Number), x0 = bi * S, z0 = bj * S, list: Tree[] = []; let q = Math.abs(bi * 7919 + bj * 104729) % 65521 + 1; const R = () => hash(q++ * 3.11), add = (x: number, z: number, k: Kind, s = 0.8 + R() * 0.45, close = false) => {
       const h = city.nearest(x, z); if (h && h.d < h.edge.w / 2 + 1) return; if (city.blocked(x, z) || city.isWater(x, z) || city.underDeck(x, z, 6) || onForecourt(x, z, 3) || atPandal(x, z, 2)) return
       if (city.places.some((p) => p.id !== 'casuarina' && p.id !== 'parkstreet' && p.id !== 'cemetery' && Math.hypot(p.x - x, p.z - z) < p.find * (p.id === 'fort' ? 0.72 : 0.92))) return
@@ -60,6 +67,7 @@ export class Trees {
     }
     const own = (x: number, z: number) => x >= x0 && x < x0 + S && z >= z0 && z < z0 + S
     for (const e of city.edgesIn(x0, z0, x0 + S, z0 + S)) if (!e.y) {
+      yield
       const D = sideOf(e); for (const sd of e.gap ? [-1] : [-1, 1]) for (let s = 14; s < e.len - 12; s += (D.big ? 7.5 : 9) + R() * 4) {
         const p = city.at(e, s); if (!own(p.x, p.z)) continue; const off = e.w / 2 + e.walk + 2.2, x = p.x - p.dz * off * sd, z = p.z + p.dx * off * sd, near = e.w / 2 + 1.15
         if (city.isGreen(x, z)) { if (R() < 0.82) add(x, z, e.name === 'Casuarina Avenue' ? 'casuarina' : e.w > 20 ? (R() < 0.7 ? 'rain' : 'neem') : (['rain', 'banyan', 'neem', 'neem'] as const)[Math.floor(R() * 4)]) }
@@ -72,25 +80,33 @@ export class Trees {
     for (const [x, z] of city.planted) if (own(x, z)) add(x, z, R() < 0.5 ? 'rain' : 'neem', 0.7 + R() * 0.4, !city.isGreen(x, z))
     // Gardens and compounds: a mango or a neem looking over the wall, wherever there is open ground and the area is leafy.
     for (let i = 0; i < 1100; i++) {
+      if (i % 60 === 0) yield
       const x = x0 + R() * S, z = z0 + R() * S, g = zoneAt(x, z).garden, r = R(), v = R(), w = R(); if (r > g * 0.42 || city.isGreen(x, z)) continue; const h = city.nearest(x, z); if (h && h.d < h.edge.w / 2 + h.edge.walk + 2.4) continue
       if ([[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]].some(([a, b]) => city.blocked(x + a, z + b))) continue; add(x, z, v < 0.62 ? 'neem' : v < 0.8 ? 'palm' : v < 0.93 ? 'banyan' : 'rain', 0.5 + w * 0.42, true)
     }
-    for (let i = 0; i < 280; i++) { const x = x0 + R() * S, z = z0 + R() * S; if (!city.isGreen(x, z)) continue; const grove = Math.sin(x * 0.011 + 1) * Math.cos(z * 0.013) + Math.sin(x * 0.004 - z * 0.006); if (grove > 0.72 || R() < 0.05) add(x, z, (['rain', 'neem', 'banyan', 'palm'] as const)[Math.floor(R() * 3.3)]) }
-    this.blocks.push({ x: x0 + S / 2, z: z0 + S / 2, list }); this.at.set(1e9, 0); return list
+    yield; for (let i = 0; i < 280; i++) { const x = x0 + R() * S, z = z0 + R() * S; if (!city.isGreen(x, z)) continue; const grove = Math.sin(x * 0.011 + 1) * Math.cos(z * 0.013) + Math.sin(x * 0.004 - z * 0.006); if (grove > 0.72 || R() < 0.05) add(x, z, (['rain', 'neem', 'banyan', 'palm'] as const)[Math.floor(R() * 3.3)]) }
+    this.blocks.push({ x: x0 + S / 2, z: z0 + S / 2, list }); this.at.x = 1e9; return list
   }
+  /** Refills what is drawn when the rider has moved or looked round. */
   update(x: number, z: number) {
-    if (Math.hypot(this.at.x - x, this.at.y - z) < 14) return; this.at.set(x, z); const n = this.sets.map(() => 0)
-    const half = (this.city.tile * this.city.block) / 2 + this.reach; for (const b of this.blocks) if (Math.abs(b.x - x) < half && Math.abs(b.z - z) < half) for (const t of b.list) {
-      const d = Math.hypot(t.x - x, t.z - z); if (d > (t.close ? Math.min(this.reach, 430) : this.reach)) continue; const i = this.sets.findIndex((s) => s.k === t.k && s.far === d > (t.close ? 46 : 80)), s = this.sets[i]; if (n[i] >= s.leaf.instanceMatrix.count) continue
-      this.o.position.set(t.x, 0.05, t.z); this.o.rotation.y = t.r; this.o.scale.setScalar(t.s); this.o.updateMatrix(); s.wood.setMatrixAt(n[i], this.o.matrix); s.leaf.setMatrixAt(n[i], this.o.matrix); s.leaf.setColorAt(n[i]++, this.c.set(TINT[t.k]).multiplyScalar(1.25 + hash(t.r) * 0.5))
+    const moved = Math.hypot(this.at.x - x, this.at.z - z), turned = Math.abs(Math.atan2(Math.sin(view.yaw - this.yaw), Math.cos(view.yaw - this.yaw))); if (moved < 5 && turned < 0.07 && Math.abs(view.eye.y - this.at.y) < 4 && this.two === view.two) return
+    this.at.set(x, view.eye.y, z); this.yaw = view.yaw; this.two = view.two; const all = [this.near, this.far, this.castNear, this.castFar]; for (const l of all) for (const p of l) p.n = 0
+    const half = (this.city.tile * this.city.block) / 2 + this.reach, close = Math.min(this.reach, 430); for (const b of this.blocks) if (Math.abs(b.x - x) < half && Math.abs(b.z - z) < half) for (const t of b.list) {
+      const dx = t.x - x, dz = t.z - z, d = Math.sqrt(dx * dx + dz * dz); if (d > (t.close ? close : this.reach)) continue; const i = KINDS.indexOf(t.k), r = GIRTH[t.k] * t.s, mid = MID[t.k] * t.s
+      if (!t.m) { this.o.position.set(t.x, 0.05, t.z); this.o.rotation.y = t.r; this.o.scale.setScalar(t.s); this.o.updateMatrix(); t.m = new Float32Array(this.o.matrix.elements); this.c.set(TINT[t.k]).multiplyScalar(1.25 + hash(t.r) * 0.5); t.c = [this.c.r, this.c.g, this.c.b] }
+      const put = (p: Pair) => { if (p.n >= p.leaf.instanceMatrix.count) return; (p.leaf.instanceMatrix.array as Float32Array).set(t.m!, p.n * 16); (p.wood?.instanceMatrix.array as Float32Array | undefined)?.set(t.m!, p.n * 16); (p.leaf.instanceColor?.array as Float32Array | undefined)?.set(t.c!, p.n * 3); p.n++ }
+      if (view.sees(t.x, mid, t.z, r + 3 + d * 0.09)) put((d > (t.close ? 44 : 70) ? this.far : this.near)[i]); if (d < 90 && view.shades(t.x, mid, t.z, r + 5)) put(this.castNear[i]); if (this.castFar.length && d < 250) put(this.castFar[i])
     }
-    this.sets.forEach((s, i) => { s.wood.count = s.leaf.count = n[i]; s.wood.visible = s.leaf.visible = n[i] > 0; s.wood.instanceMatrix.needsUpdate = s.leaf.instanceMatrix.needsUpdate = true; s.leaf.instanceColor!.needsUpdate = true })
+    for (const l of all) for (const p of l) for (const o of [p.wood, p.leaf]) if (o) { o.count = p.n; o.visible = p.n > 0; if (p.n) { send(o.instanceMatrix, p.n); if (o.instanceColor) send(o.instanceColor, p.n) } }
   }
 }
 function leafMaterial(tex: THREE.Texture) {
-  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, vertexColors: true, envMapIntensity: 0.6 }), sway = '#include <begin_vertex>\nvec4 wp0=modelMatrix*instanceMatrix*vec4(position,1.); transformed.xz+=vec2(sin(uTime*1.1+wp0.x*.35+wp0.y*.4),cos(uTime*.9+wp0.z*.4))*.012*position.y;'
+  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.78, vertexColors: true, envMapIntensity: 0.7 }), sway = '#include <begin_vertex>\nvec4 wp0=modelMatrix*instanceMatrix*vec4(position,1.); transformed.xz+=vec2(sin(uTime*1.1+wp0.x*.35+wp0.y*.4),cos(uTime*.9+wp0.z*.4))*.012*position.y;'
   const patch = (s: THREE.WebGLProgramParametersWithUniforms) => { s.uniforms.uTime = U.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', sway) }
-  // Keep the soft crown normals on both faces of a card, and let some sun through.
-  m.onBeforeCompile = (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;') }
+  // Keep the soft crown normals on both faces of a card, and let the sun shine through towards whoever is looking up at it.
+  m.onBeforeCompile = (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+ float thru=pow(saturate(dot(-geometryViewDir,directionalLights[0].direction)),3.)*.75+.13; reflectedLight.directDiffuse+=directionalLights[0].color*sunSeen*diffuseColor.rgb*vec3(1.05,1.15,.45)*thru*RECIPROCAL_PI*vColor.r;
+#endif`) }
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.42 }); d.onBeforeCompile = patch; return { m, d }
 }

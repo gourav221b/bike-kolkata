@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { type Building, type City, type Edge, hash } from '../core/city'
 import { Mesher } from './mesher'
 import { KIND } from './materials'
+import { FAR_SHADOW, type Lamp } from './light'
 import { LAYER, boardUV, guideUV, signUV } from './paint'
 import { type Side, choose, leads, sideOf, zoneAt } from '../core/survey'
 import { onForecourt } from '../sim/errands'
@@ -14,7 +15,7 @@ export interface Lights { pools: number[]; bulbs: number[]; tint: number[]; size
 interface Signal { x: number; z: number; ry: number; n: number; e: number }
 /** Everything standing about in one block. */
 export interface Dressing { x: number; z: number; fixed: Prop[]; parked: Parked[]; lamps: { x: number; y: number; z: number }[]; signals: Signal[] }
-interface Tile { block: string; done?: boolean; x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; blds: Building[]; props: Prop[]; near?: THREE.Group; fine?: THREE.Object3D; nearGeo: THREE.BufferGeometry[] }
+interface Tile { block: string; done?: boolean; x: number; z: number; ground?: THREE.Mesh; walls?: THREE.Mesh; blds: Building[]; props: Prop[]; near?: THREE.Group; fine?: THREE.Object3D[]; /** Street lamps and lit shops, for lighting what stands by them. */ lamps?: Lamp[]; nearGeo: THREE.BufferGeometry[] }
 
 /** Plaster colours: old and faded, cream and stately, or freshly painted. */
 const PLASTER = {
@@ -45,7 +46,7 @@ export class Tiles {
   avoid: (x: number, z: number) => boolean = () => false
   /** Is the ground here being drawn at the moment? */
   shown = (x: number, z: number) => !!this.map.get(`${Math.floor(x / this.city.tile)},${Math.floor(z / this.city.tile)}`)?.done
-  constructor(private city: City, private ground: THREE.Material, private wall: THREE.Material, private solid: THREE.Material, private pool: THREE.Material, private bulb: THREE.Material) {
+  constructor(private city: City, private ground: THREE.Material, private wall: THREE.Material, private solid: THREE.Material, private bulb: THREE.Material) {
     this.size = city.tile * city.block
     // Street signs: the longest streets in the old centre, and the longest of the new roads out east.
     const count = new Map<string, number>(); for (const e of city.edges) if (e.name && e.bn) count.set(e.name, (count.get(e.name) ?? 0) + e.len)
@@ -54,16 +55,16 @@ export class Tiles {
   }
 
   /** Lays out one block once its neighbours are known: posts, stalls and parked cars, and which tile each building is in. */
-  dress(block: string, buildings: Building[]): Dressing {
-    const T = this.city.tile, n = this.city.block, [bi, bj] = block.split('_').map(Number), c = this.city
-    for (let i = bi * n; i < (bi + 1) * n; i++) for (let j = bj * n; j < (bj + 1) * n; j++) if (c.tiles[`${i},${j}`] && !this.map.has(`${i},${j}`)) this.map.set(`${i},${j}`, { block, x: (i + 0.5) * T, z: (j + 0.5) * T, blds: [], props: [], nearGeo: [] })
-    const tile = (x: number, z: number) => this.map.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)
+  *dress(block: string, buildings: Building[]): Generator<void, Dressing> {
+    const T = this.city.tile, n = this.city.block, [bi, bj] = block.split('_').map(Number), c = this.city, fresh = new Map<string, Tile>() // shown to the rest only when complete
+    for (let i = bi * n; i < (bi + 1) * n; i++) for (let j = bj * n; j < (bj + 1) * n; j++) if (c.tiles[`${i},${j}`] && !this.map.has(`${i},${j}`)) fresh.set(`${i},${j}`, { block, x: (i + 0.5) * T, z: (j + 0.5) * T, blds: [], props: [], nearGeo: [] })
+    const tile = (x: number, z: number) => fresh.get(`${Math.floor(x / T)},${Math.floor(z / T)}`)
     for (const b of buildings) tile(b.x, b.z)?.blds.push(b)
     const d: Dressing = { x: (bi + 0.5) * this.size, z: (bj + 0.5) * this.size, fixed: [], parked: [], lamps: [], signals: [] }
     // A street that crosses into the next block is worked out for both, and each keeps what stands inside it.
     const S = this.size, x0 = bi * S, z0 = bj * S, mine = (x: number, z: number) => x >= x0 && x < x0 + S && z >= z0 && z < z0 + S
     const nodes: number[] = []; c.nodes.forEach(([x, z], k) => { if (x > x0 - 40 && x < x0 + S + 40 && z > z0 - 40 && z < z0 + S + 40) nodes.push(k) })
-    this.furnish(c.edgesIn(x0 - 15, z0 - 15, x0 + S + 15, z0 + S + 15), nodes, mine, d, (p) => {
+    yield* this.furnish(c.edgesIn(x0 - 15, z0 - 15, x0 + S + 15, z0 + S + 15), nodes, mine, d, (p) => {
       if (!mine(p.x, p.z)) return
       if (!p.y && p.t !== 'wall' && p.t !== 'krail' && (c.blocked(p.x, p.z) || onForecourt(p.x, p.z, 4) || atPandal(p.x, p.z, 1))) return
       if (p.t === 'hawker' && hash(p.s * 31) < 0.5) { d.parked.push({ t: 'cart', x: p.x, z: p.z, ry: p.ry + Math.PI, s: p.s }); return }
@@ -73,7 +74,7 @@ export class Tiles {
       const t = tile(p.x, p.z); if (!t) return; t.props.push(p); if (!p.y) d.fixed.push(p); if (p.t === 'lamp') d.lamps.push({ x: p.x - Math.sin(p.ry) * 2, y: p.y ?? 0, z: p.z - Math.cos(p.ry) * 2 }); if (p.t === 'lamp2') for (const k of [-2, 2]) d.lamps.push({ x: p.x + Math.sin(p.ry) * k, y: p.y ?? 0, z: p.z + Math.cos(p.ry) * k })
     })
     d.signals = d.signals.filter((p) => mine(p.x, p.z)); d.parked = d.parked.filter((p) => mine(p.x, p.z) && !onForecourt(p.x, p.z, 9) && !this.avoid(p.x, p.z)) // keep the way in clear
-    this.blocks.set(block, d); this.at = { x: 1e9, z: 1e9 }; return d
+    for (const [k, t] of fresh) this.map.set(k, t); this.blocks.set(block, d); this.at = { x: 1e9, z: 1e9 }; return d
   }
   private gather(x: number, z: number) {
     if (Math.hypot(x - this.at.x, z - this.at.z) < 60) return; this.at = { x, z }; this.version++
@@ -82,24 +83,32 @@ export class Tiles {
   }
 
   private *wanted(x: number, z: number, r: number) { for (const [k, t] of this.map) if (!t.done && Math.hypot(t.x - x, t.z - z) < r) yield [k, t] as const }
-  private raise(k: string, t: Tile) { this.makeGround(t, k); if (t.blds.length) this.makeWalls(t); t.done = true }
+  private *raise(k: string, t: Tile): Generator<void> { yield* this.makeGround(t, k); if (t.blds.length) yield* this.makeWalls(t); t.done = true; this.news = true }
   /** Builds all the ground and walls within r metres, a tile at a time. */
-  *build(x: number, z: number, r: number) { const all = [...this.wanted(x, z, r)]; let n = 0; for (const [k, t] of all) { this.raise(k, t); yield ++n / all.length } }
+  *build(x: number, z: number, r: number) { const all = [...this.wanted(x, z, r)]; let n = 0; for (const [k, t] of all) { if (!t.done && t !== this.busy) { let q = 0; for (const _ of this.raise(k, t)) q++; void q } yield ++n / all.length } }
 
-  update(x: number, z: number, seen: number) {
-    this.gather(x, z); if (this.frame++ % 3) return
+  /** What is being built at the moment, a slice every frame so that the ride never stops for it. */
+  private job: Generator<void> | null = null; private busy: Tile | null = null
+  /** Set when something new stands in the distance. */
+  news = false
+  update(x: number, z: number, seen: number, ms = Infinity) {
+    this.gather(x, z); const until = performance.now() + ms; if (this.job && this.slice(until)) return; if (this.frame++ % 3) return
     let best: Tile | null = null, bd = 290, soon: string | null = null, sd = seen
     for (const [k, t] of this.map) {
       const d = Math.hypot(t.x - x, t.z - z)
-      if (t.near && d > 360) { this.group.remove(t.near); t.nearGeo.forEach((g) => g.dispose()); t.near = t.fine = undefined; t.nearGeo = [] } if (t.fine) t.fine.visible = d < 175
+      if (t.near && d > 360) { this.group.remove(t.near); t.nearGeo.forEach((g) => g.dispose()); t.near = undefined; t.fine = t.lamps = undefined; t.nearGeo = []; this.lampVersion++ } if (t.fine) for (const o of t.fine) o.visible = d < 175
       if (t.done && d > seen + 330) { for (const m of [t.ground, t.walls]) if (m) { this.group.remove(m); m.geometry.dispose() } t.ground = t.walls = undefined; t.done = false; continue }
       if (!t.near && d < bd) { bd = d; best = t } if (!t.done && d < sd) { sd = d; soon = k }
     }
-    if (best && (sd > 320 || this.frame % 2)) this.makeNear(best); else if (soon) this.raise(soon, this.map.get(soon)!)
-    return best ?? soon
+    if (best && (sd > 320 || this.frame % 2)) { this.busy = best; this.job = this.makeNear(best) } else if (soon) { this.busy = this.map.get(soon)!; this.job = this.raise(soon, this.busy) } else return
+    this.slice(until); return best ?? soon
   }
+  private slice(until: number) { while (this.job) { if (this.job.next().done) { this.job = this.busy = null; return false } if (performance.now() > until) return true } return false }
+  /** Lamps and lit shops nearby, for lighting whatever stands by them. */
+  lampVersion = 0
+  lit(x: number, z: number) { const out: Lamp[] = []; for (const t of this.map.values()) if (t.lamps && Math.abs(t.x - x) < 215 && Math.abs(t.z - z) < 215) out.push(...t.lamps); return out }
 
-  private makeGround(t: Tile, key: string) {
+  private *makeGround(t: Tile, key: string): Generator<void> {
     const data = this.city.tiles[key]; if (!data) return
     const pos: number[] = [], nor: number[] = [], kind: number[] = [], idx: number[] = [], T = this.city.tile, x0 = t.x - T / 2, z0 = t.z - T / 2
     const onEdge = (a: number, lo: number) => Math.abs(a - lo) < 0.06 || Math.abs(a - lo - T) < 0.06
@@ -112,7 +121,7 @@ export class Tiles {
         for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(loops[0], loops.slice(1))) { const A = all[a], B = all[b], D = all[c]; ((B.x - A.x) * (D.y - A.y) - (B.y - A.y) * (D.x - A.x) > 0) ? idx.push(base + a, base + c, base + b) : idx.push(base + a, base + b, base + c) }
       }
     }
-    flat(data.r, 0, KIND.road); flat(data.w, 0.14, KIND.walk); flat(data.g, 0.08, KIND.grass); flat(data.p, 0.1, KIND.plot, zoneAt(t.x, t.z).garden)
+    flat(data.r, 0, KIND.road); yield; flat(data.w, 0.14, KIND.walk); yield; flat(data.g, 0.08, KIND.grass); flat(data.p, 0.1, KIND.plot, zoneAt(t.x, t.z).garden); yield
     // Kerbs: every road outline that is not a tile seam.
     for (const rings of data.r) rings.forEach((r, ri) => {
       let A = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) A += r[j] * r[i + 1] - r[i] * r[j + 1]
@@ -135,7 +144,7 @@ export class Tiles {
       idx.push(o[0], o[2], o[1], o[0], o[3], o[2])
     }
     for (const e of c.edgesIn(x0, z0, x0 + T, z0 + T)) {
-      if (e.y || e.w < 7) continue
+      if (e.y || e.w < 7) continue; yield
       const s0 = c.nodeR[e.a] + 5, s1 = e.len - c.nodeR[e.b] - 5, S = sideOf(e), n = S.lanes, half = n >> 1, edge = S.mix === 'express' && S.main
       for (let s = s0 + 5; s < s1 - 5; s += 6) { const p = c.at(e, s); if (Math.hypot(p.x - t.x, p.z - t.z) > T) continue; const put = (o: number, l: number, y = 0) => stripe(p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, l, 0.13, y)
         if (e.oneway) for (let k = 1; k < Math.max(2, n); k++) put(-e.w / 2 + (k * e.w) / Math.max(2, n), 2.6)
@@ -170,7 +179,7 @@ export class Tiles {
       f(x, z, nx, nz, len, shut || (len < 3 && !own) ? 0 : street && len > 4 ? 2 : 1, i)
     }
   }
-  private makeWalls(t: Tile) {
+  private *makeWalls(t: Tile): Generator<void> {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], face: number[] = [], idx: number[] = [], c = new THREE.Color()
     const quad = (x: number, z: number, nx: number, nz: number, w: number, y0: number, y1: number, u0: number, u1: number, v0: number, v1: number, layer: number) => {
       const rx = nz * w / 2, rz = -nx * w / 2, i = pos.length / 3
@@ -179,7 +188,7 @@ export class Tiles {
       face.push(u0, v0, layer, u1, v0, layer, u1, v1, layer, u0, v1, layer); idx.push(i, i + 1, i + 2, i, i + 2, i + 3)
     }
     for (const b of t.blds) {
-      const L = this.look(b), top = L.top, par = top + (L.floors > 1 ? 0.85 : 0.3), big = L.floors > 6, g = L.g, own = this.own(b); let run = 0
+      yield; const L = this.look(b), top = L.top, par = top + (L.floors > 1 ? 0.85 : 0.3), big = L.floors > 6, g = L.g, own = this.own(b); let run = 0
       this.walls(b, (x, z, nx, nz, len, open, i) => {
         const front = open > 0; c.set(L.tint)
         if (own && front) { // windows carry on round a curved corner
@@ -202,21 +211,23 @@ export class Tiles {
       for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(loop, [])) { const A = loop[p], B = loop[q], D = loop[r]; (B.x - A.x) * (D.y - A.y) - (B.y - A.y) * (D.x - A.x) > 0 ? idx.push(base + p, base + r, base + q) : idx.push(base + p, base + q, base + r) }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(face, 3)); g.setIndex(idx); g.computeBoundingSphere()
-    t.walls = new THREE.Mesh(g, this.wall); t.walls.castShadow = t.walls.receiveShadow = true; t.walls.matrixAutoUpdate = false; this.group.add(t.walls)
+    t.walls = new THREE.Mesh(g, this.wall); t.walls.castShadow = t.walls.receiveShadow = true; t.walls.layers.enable(FAR_SHADOW); t.walls.matrixAutoUpdate = false; this.group.add(t.walls)
   }
 
   // ---------- close-up detail ----------
-  private makeNear(t: Tile) {
+  private *makeNear(t: Tile): Generator<void> {
     // f holds the smallest things, railing bars and window clutter, which are only drawn from close by.
-    const m = new Mesher(), f = new Mesher(), L: Lights = { pools: [], bulbs: [], tint: [], size: [] }
-    for (const b of t.blds) this.trim(m, f, b, L)
-    for (const p of t.props) furniture(m, f, p, L, this.plates)
-    const g = new THREE.Group()
-    if (m.count) { const geo = m.build(), o = new THREE.Mesh(geo, this.solid); o.castShadow = o.receiveShadow = true; g.add(o); t.nearGeo.push(geo) }
-    if (f.count) { const geo = f.build(), o = new THREE.Mesh(geo, this.solid); o.receiveShadow = true; g.add(o); t.nearGeo.push(geo); t.fine = o }
-    if (L.pools.length) { const q = new Mesher(); for (let i = 0; i < L.pools.length; i += 4) { const [x, z, r, hi] = L.pools.slice(i, i + 4), k = hi % 2, y = 0.2 + (hi - k) / 2; q.color(k > 0.5 ? '#ffc37a' : '#ffa04a', 0.55); q.quad([x - r, y, z + r], [x + r, y, z + r], [x + r, y, z - r], [x - r, y, z - r], [0, 0, 1, 1]) } const geo = q.build(), o = new THREE.Mesh(geo, this.pool); o.renderOrder = 2; g.add(o); t.nearGeo.push(geo) }
-    if (L.bulbs.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.bulbs, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(L.tint, 3)); geo.setAttribute('aSize', new THREE.Float32BufferAttribute(L.size, 1)); const o = new THREE.Points(geo, this.bulb); o.renderOrder = 3; g.add(o); t.nearGeo.push(geo) }
-    t.near = g; this.group.add(g)
+    let m = new Mesher(), f = new Mesher(); const L: Lights = { pools: [], bulbs: [], tint: [], size: [] }, g = new THREE.Group(), fine: THREE.Object3D[] = [], geos: THREE.BufferGeometry[] = []
+    const flush = (n: number) => {
+      if (m.count > n) { const geo = m.build(), o = new THREE.Mesh(geo, this.solid); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); m = new Mesher() }
+      if (f.count > n) { const geo = f.build(), o = new THREE.Mesh(geo, this.solid); o.receiveShadow = true; o.matrixAutoUpdate = false; g.add(o); geos.push(geo); fine.push(o); f = new Mesher() }
+    }
+    // Neighbours go into the same piece, so that a piece out of sight can be left out.
+    const where = (x: number, z: number) => (x < t.x ? 0 : 1) + (z < t.z ? 0 : 2), all: [number, () => void][] = [...t.blds.map((b): [number, () => void] => [where(b.x, b.z), () => this.trim(m, f, b, L)]), ...t.props.map((p): [number, () => void] => [where(p.x, p.z), () => furniture(m, f, p, L, this.plates)])]
+    all.sort((a, b) => a[0] - b[0]); let at = 0; for (const [q, put] of all) { if (q !== at) { at = q; flush(9000); yield } put(); if (m.count > 22000 || f.count > 22000) flush(9000); yield } flush(0); yield
+    t.lamps = []; for (let i = 0; i < L.pools.length; i += 4) { const [x, z, r, hi] = L.pools.slice(i, i + 4), k = hi % 2; t.lamps.push([x, z, r, k > 0.5 ? 1 : 0, (hi - k) / 2]) } this.lampVersion++
+    if (L.bulbs.length) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(L.bulbs, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(L.tint, 3)); geo.setAttribute('aSize', new THREE.Float32BufferAttribute(L.size, 1)); const o = new THREE.Points(geo, this.bulb); o.renderOrder = 3; g.add(o); geos.push(geo) }
+    t.near = g; t.fine = fine; t.nearGeo = geos; this.group.add(g)
   }
   private trim(m: Mesher, f: Mesher, b: Building, L: Lights) {
     const K = this.look(b), top = K.top, old = K.old, own = this.own(b), trim = own ? own.trim : K.layer === LAYER.brick ? '#e6dcc4' : old ? '#ece3cd' : '#c5bba8'
@@ -299,7 +310,7 @@ export class Tiles {
     if (S.gantry) for (let s = 60 + R() * 200; s < e.len - 30; s += S.gantry) { const p = c.at(e, s); if (p.y < 4) continue; const l = side(e, s, -1, e.w / 2 + 0.1), r = side(e, s, 1, e.w / 2 + 0.3); add({ t: 'gantry', x: l.x, z: l.z, y: high(p.y), ry: Math.atan2(-l.dx, -l.dz), s: R(), a: r.x - l.x, b: r.z - l.z }) }
   }
 
-  private furnish(edges: Edge[], nodes: number[], mine: (x: number, z: number) => boolean, d: Dressing, add: (p: Prop) => void) {
+  private *furnish(edges: Edge[], nodes: number[], mine: (x: number, z: number) => boolean, d: Dressing, add: (p: Prop) => void): Generator<void> {
     const c = this.city; let q = 1; const R = () => hash(q++ * 1.37)
     const side = (e: Edge, s: number, sd: number, off: number) => { const p = c.at(e, s); return { x: p.x - p.dz * off * sd, z: p.z + p.dx * off * sd, ry: Math.atan2(-p.dz * sd, p.dx * sd), dx: p.dx, dz: p.dz } } // +z points away from the road
     /** A thin barrier between two points, and what it is made of. */
@@ -308,7 +319,7 @@ export class Tiles {
       const ux = (-(b.z - a.z) / l) * w, uz = ((b.x - a.x) / l) * w; if (mine(a.x, a.z)) c.addSolid(Float32Array.of(a.x - ux, a.z - uz, b.x - ux, b.z - uz, b.x + ux, b.z + uz, a.x + ux, a.z + uz), top)
     }
     for (const e of edges) {
-      q = e.id * 211 + 1; const S = sideOf(e)
+      yield; q = e.id * 211 + 1; const S = sideOf(e)
       if (e.y) { this.above(e, S, side, R, add); continue }
       const a = c.nodeR[e.a] + 7, b = e.len - c.nodeR[e.b] - 7, main = S.main, kerb = e.w / 2 + 0.45, back = e.w / 2 + e.walk, twin = !!e.gap, park = e.name === 'Park Street'
       for (const sd of twin ? [-1] : [-1, 1]) {

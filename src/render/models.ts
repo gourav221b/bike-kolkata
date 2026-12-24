@@ -42,8 +42,10 @@ function unpack(buf: ArrayBuffer): Model {
   let pose: THREE.DataTexture | undefined; if (a.pose) { pose = new THREE.DataTexture(a.pose as Uint16Array, h.bones * 3, h.frames, THREE.RGBAFormat, THREE.HalfFloatType); pose.needsUpdate = true }
   return { lods, clips: h.clips, bones: h.bones, pose, size: h.size, head: h.head }
 }
+/** Car paint has a hard clear coat: sharp reflections, strongest where the body curves away. Tyres and trim, which are nearly black and near the ground, are left dull. */
+export const LACQUER = '#include <lights_physical_fragment>\nfloat coat=smoothstep(.02,.09,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))); material.roughness=mix(.55,material.roughness,coat); material.specularColor=vec3(.04+.02*coat); material.specularColorBlended=mix(material.specularColor,diffuseColor.rgb,metalnessFactor);'
 /** Material for a packed, unposed model. */
-export function packedMaterial(map: THREE.Texture | null, opts: THREE.MeshStandardMaterialParameters = {}) {
+export function packedMaterial(map: THREE.Texture | null, opts: THREE.MeshStandardMaterialParameters = {}, lacquer = false) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5, ...opts }), patch = (s: THREE.WebGLProgramParametersWithUniforms) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position*${UNPACK.toFixed(5)};`) }
-  m.onBeforeCompile = patch; const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = patch; return { m, depth }
+  m.onBeforeCompile = lacquer ? (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', LACQUER) } : patch; const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = patch; return { m, depth }
 }

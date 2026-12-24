@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { NEAR_SHADOW } from './light'
+import { send, view } from './view'
 import { hash } from '../core/city'
 import { Mesher } from './mesher'
 import { U } from './materials'
@@ -69,32 +71,36 @@ function posed(model: Model) {
 interface Set3 { mesh: THREE.InstancedMesh; extra: THREE.InstancedBufferAttribute; n: number }
 
 export class Crowd {
-  group = new THREE.Group(); private hand: Record<string, Set3> = {}; private folk: Set3[][] = []; private models: Model[] = []; private clips: Partial<Record<Act, Clip>>[] = []; private o = new THREE.Object3D(); private c = new THREE.Color(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private eye = { x: 0, z: 0 }
+  group = new THREE.Group(); private hand: Record<string, Set3> = {}; private folk: Set3[][] = []; private cast: Record<string, Set3> = {}; private every: Set3[] = []; private models: Model[] = []; private clips: Partial<Record<Act, Clip>>[] = []; private o = new THREE.Object3D(); private c = new THREE.Color(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private eye = { x: 0, z: 0 }
   constructor(models: Models, max: number) {
     const { m, depth } = personMaterial()
-    for (const far of [false, true]) for (const k of ['kid'] as Dress[]) this.hand[k + (far ? '-far' : '')] = this.make(person(k, far ? 0.42 : 1), m, depth, max, 'aWalk', 2, !far)
-    for (const k of FOLK) { const a = models.m[k], mat = posed(a); this.models.push(a); this.clips.push(Object.fromEntries(a.clips!.map((c, i) => [c.name ?? FIRST[i] ?? 'pedal', c]))); this.folk.push(a.lods.map((g, l) => { const own = new THREE.BufferGeometry(); for (const n in g.attributes) own.setAttribute(n, g.attributes[n]); own.setIndex(g.index); return this.make(own, mat.m, mat.depth, l === 0 ? 8 : max, 'aAnim', 3, l < 2) })) }
+    for (const far of [false, true]) for (const k of ['kid'] as Dress[]) this.hand[k + (far ? '-far' : '')] = this.make(person(k, far ? 0.42 : 1), m, depth, max, 'aWalk', 2, false)
+    this.cast.kid = this.make(person('kid', 0.42), m, depth, 12, 'aWalk', 2, true)
+    for (const k of FOLK) { const a = models.m[k], mat = posed(a); this.models.push(a); this.clips.push(Object.fromEntries(a.clips!.map((c, i) => [c.name ?? FIRST[i] ?? 'pedal', c]))); const copy = (g: THREE.BufferGeometry) => { const own = new THREE.BufferGeometry(); for (const n in g.attributes) own.setAttribute(n, g.attributes[n]); own.setIndex(g.index); return own }; this.cast[this.folk.length] = this.make(copy(a.lods[1]), mat.m, mat.depth, 16, 'aAnim', 3, true); this.folk.push(a.lods.map((g, l) => this.make(copy(g), mat.m, mat.depth, l === 0 ? 8 : max, 'aAnim', 3, false))) }
+    this.every = [...Object.values(this.hand), ...this.folk.flat(), ...Object.values(this.cast)]
   }
   private make(g: THREE.BufferGeometry, m: THREE.Material, depth: THREE.Material, max: number, name: string, size: number, shadow: boolean): Set3 {
-    const mesh = new THREE.InstancedMesh(g, m, max), extra = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size); extra.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, extra); mesh.customDepthMaterial = depth; mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; this.group.add(mesh); return { mesh, extra, n: 0 }
+    const mesh = new THREE.InstancedMesh(g, m, max), extra = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size); extra.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, extra); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, this.c.set('#fff')); mesh.count = 0; if (shadow) { mesh.customDepthMaterial = depth; mesh.castShadow = true; mesh.layers.set(NEAR_SHADOW) } this.group.add(mesh); return { mesh, extra, n: 0 }
   }
-  private all() { return [...Object.values(this.hand), ...this.folk.flat()] }
-  begin(x: number, z: number) { this.eye = { x, z }; for (const s of this.all()) s.n = 0 }
+  begin(x: number, z: number) { this.eye = { x, z }; for (const s of this.every) s.n = 0 }
   private pick(seed: number, who: number) { const r = hash(seed * 91); return who >= 0 ? who : r < 0.17 ? SAREE_WOMAN : isDhoti(seed) ? DHOTI_MAN : Math.floor(hash(seed * 17) * PEOPLE.length) }
   /** The two frames of a clip to blend, and how far between them. */
   private when(k: number, act: Act, phase: number) {
     const all = this.clips[k], c = all[act] ?? (act === 'run' ? all.walk! : all.stand!); if (act === 'ride') return [c.at + phase, c.at + phase, 0]
-    const turns = act === 'walk' || act === 'pedal' || act === 'run'; let f = 0; if (turns) f = (((phase / 6.2832) % 1) + 1) % 1 * c.n; else { const t = (phase / c.time) % 2; f = (t > 1 ? 2 - t : t) * (c.n - 1.001) }
+    const turns = act === 'walk' || act === 'pedal' || act === 'run'; let f = 0; if (turns) f = (((phase / 6.2832) % 1) + 1) % 1 * c.n; else { const t = (((phase / c.time) % 2) + 2) % 2; f = (t > 1 ? 2 - t : t) * (c.n - 1.001) }
     const a = Math.floor(f); return [c.at + a, c.at + (turns ? (a + 1) % c.n : Math.min(c.n - 1, a + 1)), f - a]
   }
   private size(seed: number, act: Act) { return act === 'pedal' || act === 'ride' ? 1 : 0.93 + hash(seed * 33) * 0.08 }
   private set(x: number, y: number, z: number, ry: number, h: number, tip?: Tip) { this.o.position.set(x, y, z); this.o.rotation.set(0, ry, 0); if (tip) this.o.quaternion.premultiply(this.q.setFromAxisAngle(this.v.set(tip.x, 0, tip.z), tip.a)); this.o.scale.setScalar(h); this.o.updateMatrix(); return this.o.matrix }
   /** phase is in radians per stride for walking and running, seconds for everything else, and whose seat it is for riding. */
   add(seed: number, x: number, y: number, z: number, ry: number, phase: number, act: Act, who = -1, tip?: Tip) {
-    const d = Math.hypot(x - this.eye.x, z - this.eye.z), put = (s: Set3, h: number, tint: string) => { s.mesh.setMatrixAt(s.n, this.set(x, y, z, ry, h, tip)); s.mesh.setColorAt(s.n, this.c.set(tint)) }
-    if (who < 0 && act !== 'sit' && isKid(seed)) { const s = this.hand[d > 26 ? 'kid-far' : 'kid']; if (s.n >= s.mesh.instanceMatrix.count) return; put(s, 0.68 * (0.95 + hash(seed * 33) * 0.1), SAREE[Math.floor(hash(seed * 71) * 8)]); s.extra.setXY(s.n++, phase, act === 'walk' || act === 'run' ? 1 : 0); return }
-    const k = this.pick(seed, who), set = this.folk[k]; let l = d < 8 ? 0 : d < 30 ? 1 : 2; if (l === 0 && set[0].n >= set[0].mesh.instanceMatrix.count) l = 1; const s = set[l]; if (s.n >= s.mesh.instanceMatrix.count) return
-    const [a, b, f] = this.when(k, act, phase); put(s, this.size(seed, act), (k === SAREE_WOMAN ? SAREE : WASH)[Math.floor(hash(seed * 71) * 8)]); s.extra.setXYZ(s.n++, a, b, f)
+    const seen = view.sees(x, y + 0.9, z, 1.1), shade = view.shades(x, y + 0.9, z, 1); if (!seen && !shade) return; const d = Math.hypot(x - this.eye.x, z - this.eye.z)
+    if (who < 0 && act !== 'sit' && isKid(seed)) {
+      const h = 0.68 * (0.95 + hash(seed * 33) * 0.1), M = this.set(x, y, z, ry, h, tip), go = act === 'walk' || act === 'run' ? 1 : 0
+      for (const s of [seen ? this.hand[d > 26 ? 'kid-far' : 'kid'] : null, shade ? this.cast.kid : null]) if (s && s.n < s.mesh.instanceMatrix.count) { s.mesh.setMatrixAt(s.n, M); s.mesh.setColorAt(s.n, this.c.set(SAREE[Math.floor(hash(seed * 71) * 8)])); s.extra.setXY(s.n++, phase, go) } return
+    }
+    const k = this.pick(seed, who), set = this.folk[k], [a, b, f] = this.when(k, act, phase), M = this.set(x, y, z, ry, this.size(seed, act), tip); let l = d < 8 ? 0 : d < 26 ? 1 : 2; if (l === 0 && set[0].n >= set[0].mesh.instanceMatrix.count) l = 1
+    for (const s of [seen ? set[l] : null, shade ? this.cast[k] : null]) if (s && s.n < s.mesh.instanceMatrix.count) { s.mesh.setMatrixAt(s.n, M); s.mesh.setColorAt(s.n, this.c.set((k === SAREE_WOMAN ? SAREE : WASH)[Math.floor(hash(seed * 71) * 8)])); s.extra.setXYZ(s.n++, a, b, f) }
   }
   private m4 = new THREE.Matrix4()
   /** Where someone's head is at this moment of what they are doing, for putting a hat on it. */
@@ -102,5 +108,5 @@ export class Crowd {
     const m = this.models[who], [a, b, f] = this.when(who, act, phase), P = m.pose!.image.data as unknown as Uint16Array, at = (fr: number, i: number) => THREE.DataUtils.fromHalfFloat(P[(fr * m.bones! + m.head!) * 12 + i]), e = Array.from({ length: 12 }, (_, i) => at(a, i) * (1 - f) + at(b, i) * f)
     return out.copy(this.set(x, y, z, ry, this.size(seed, act), tip)).multiply(this.m4.set(e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10], e[11], 0, 0, 0, 1))
   }
-  end() { for (const s of this.all()) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (!s.n) continue; s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; s.extra.needsUpdate = true } }
+  end() { for (const s of this.every) { s.mesh.count = s.n; s.mesh.visible = s.n > 0; if (!s.n) continue; send(s.mesh.instanceMatrix, s.n); send(s.mesh.instanceColor!, s.n); send(s.extra, s.n) } }
 }

@@ -93,15 +93,18 @@ export class City {
   }
 
   /** Adds one block of ground and buildings, and returns the new buildings. */
-  load(b: Block) {
-    Object.assign(this.tiles, b.tiles)
-    const fresh = b.buildings.map((b) => {
+  load(b: Block) { return whole(this.loading(b)) }
+  /** The same, a few buildings at a time. */
+  *loading(block: Block): Generator<void, Building[]> {
+    Object.assign(this.tiles, block.tiles); const fresh: Building[] = []
+    for (const b of block.buildings) {
+      if (fresh.length % 12 === 11) yield
       const pts = metres(b.p); this.addSolid(pts, b.h)
       let x = 0, z = 0; const n = pts.length / 2
       for (let k = 0; k < n; k++) { x += pts[k * 2] / n; z += pts[k * 2 + 1] / n }
       let r = 0; for (let k = 0; k < n; k++) r = Math.max(r, Math.hypot(pts[k * 2] - x, pts[k * 2 + 1] - z))
-      return { pts, h: b.h, x, z, r, seed: hash(b.n + 1), style: b.s }
-    })
+      fresh.push({ pts, h: b.h, x, z, r, seed: hash(b.n + 1), style: b.s })
+    }
     this.buildings.push(...fresh); return fresh
   }
   /** The solid flank of a ramp, up to where there is room to ride beneath it. */
@@ -238,3 +241,5 @@ export class City {
   /** The river, or a pond or canal that no street crosses here. */
   isWater(x: number, z: number) { if (within(this.rivers, x, z)) return true; if (!within(this.pools, x, z)) return false; const h = this.nearest(x, z); return !h || h.d > h.edge.w / 2 + h.edge.walk + 0.2 }
 }
+/** Runs something that is meant to be done in slices from start to finish. */
+export function whole<T>(g: Generator<void, T>): T { for (;;) { const r = g.next(); if (r.done) return r.value } }
